@@ -1,2 +1,9 @@
 docs/
 .env.local
+!docs/
+docs/*
+!docs/.gitkeep
+node_modules/
+dist/
+public/files.json
+public/content/
