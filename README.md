@@ -9,7 +9,7 @@ pnpm install
 pnpm dev
 ```
 
-The development server binds to `127.0.0.1`. Open the URL printed by Vite. Add notes anywhere under `docs/`; restart the development server to regenerate the index. The production files are built with:
+The development server binds to `127.0.0.1`. Open the URL printed by Vite. Use **New folder** and **New note** in the reader to add content directly to `docs/`. The index refreshes as soon as a folder or note is created. The production files are built with:
 
 ```sh
 pnpm build
@@ -18,13 +18,17 @@ pnpm preview
 
 `pnpm test` runs the focused manifest and renderer tests.
 
+## Create folders and notes
+
+The reader can create folders and Markdown files while its Vite development server is running. New notes are saved as `.md` files, and their Markdown content can be entered in the creation form. Existing files are never overwritten. The write API is local to the development server; `pnpm preview` serves the static build read-only.
+
 ## Share on the local network
 
 ```sh
 pnpm dev:lan
 ```
 
-This explicitly binds Vite to `0.0.0.0`, making the reader reachable by clients that can connect to this machine on the LAN. It is **unauthenticated**: anyone who can reach the server can read the Markdown and referenced files staged from `docs/`. Use only on a trusted network and stop the process when finished. This command does not change firewall settings, publish the site, or expose it through a deployment provider.
+This explicitly binds Vite to `0.0.0.0`, making the reader reachable by clients that can connect to this machine on the LAN. It is **unauthenticated**: anyone who can reach the server can read notes and referenced files, and create folders and Markdown files under `docs/`. Writes are confined to `docs/`; existing notes cannot be overwritten through the reader. Use only on a trusted network and stop the process when finished. This command does not change firewall settings, publish the site, or expose it through a deployment provider.
 
 ## Markdown support
 

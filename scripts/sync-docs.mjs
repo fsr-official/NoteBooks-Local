@@ -13,7 +13,7 @@ function isMarkdown(filePath) {
   return markdownExtensions.has(path.posix.extname(filePath).toLowerCase());
 }
 
-async function walkFiles(directory, relativeDirectory = "") {
+async function walkFiles(directory, relativeDirectory = "", folders = []) {
   const entries = await readdir(directory, { withFileTypes: true });
   entries.sort((left, right) => left.name < right.name ? -1 : left.name > right.name ? 1 : 0);
   const files = [];
@@ -23,7 +23,8 @@ async function walkFiles(directory, relativeDirectory = "") {
     const relativePath = relativeDirectory ? `${relativeDirectory}/${entry.name}` : entry.name;
     const absolutePath = path.join(directory, entry.name);
     if (entry.isDirectory()) {
-      files.push(...await walkFiles(absolutePath, relativePath));
+      folders.push(relativePath);
+      files.push(...await walkFiles(absolutePath, relativePath, folders));
     } else if (entry.isFile()) {
       files.push(relativePath);
     }
@@ -83,7 +84,8 @@ export async function collectMarkdownPaths(sourceRoot) {
 
 export async function collectContent(sourceRoot) {
   await validateSourceRoot(sourceRoot);
-  const allFiles = await walkFiles(sourceRoot);
+  const folders = [];
+  const allFiles = await walkFiles(sourceRoot, "", folders);
   const files = allFiles.filter(isMarkdown);
   const availableFiles = new Set(allFiles);
   const assets = new Set();
@@ -95,7 +97,7 @@ export async function collectContent(sourceRoot) {
       if (target && availableFiles.has(target) && !isMarkdown(target)) assets.add(target);
     }
   }
-  return { files, assets: [...assets].sort() };
+  return { files, folders, assets: [...assets].sort() };
 }
 
 export async function syncDocs(sourceRoot = docsRoot, outputRoot = publicRoot) {
@@ -115,7 +117,7 @@ export async function syncDocs(sourceRoot = docsRoot, outputRoot = publicRoot) {
     await copyFile(sourcePath, targetPath);
   }
   await mkdir(absoluteOutput, { recursive: true });
-  await writeFile(manifestOutput, `${JSON.stringify({ version: 1, files: payload.files }, null, 2)}\n`, "utf8");
+  await writeFile(manifestOutput, `${JSON.stringify({ version: 1, files: payload.files, folders: payload.folders }, null, 2)}\n`, "utf8");
   return payload;
 }
 

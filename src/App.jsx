@@ -2,8 +2,15 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { enhanceMarkdown } from "./lib/markdown/enhance.js";
 import { renderMarkdown } from "./lib/markdown/renderer.js";
 
-function buildTree(paths) {
+function buildTree(paths, folderPaths) {
   const root = { folders: new Map(), files: [] };
+  for (const folderPath of folderPaths) {
+    let node = root;
+    for (const folder of folderPath.split("/")) {
+      if (!node.folders.has(folder)) node.folders.set(folder, { folders: new Map(), files: [] });
+      node = node.folders.get(folder);
+    }
+  }
   for (const path of paths) {
     const parts = path.split("/");
     let node = root;
@@ -18,6 +25,11 @@ function buildTree(paths) {
 
 function displayName(path) {
   return path.split("/").at(-1).replace(/\.(?:md|markdown)$/i, "");
+}
+
+function parentFolder(path) {
+  const separator = path.lastIndexOf("/");
+  return separator === -1 ? "" : path.slice(0, separator);
 }
 
 function encodedPath(path) {
@@ -57,7 +69,7 @@ function FolderTree({ tree, activePath, onSelect, depth = 0 }) {
   );
 }
 
-function EmptyShelf() {
+function EmptyShelf({ hasFolders }) {
   return (
     <section className="empty-shelf" aria-labelledby="empty-title">
       <div className="shelf-mark" aria-hidden="true">
@@ -65,15 +77,16 @@ function EmptyShelf() {
         <span />
         <span />
       </div>
-      <h1 id="empty-title">Your notes start here.</h1>
-      <p>This shelf is empty. Add a Markdown file to the local <code>docs/</code> folder to begin.</p>
-      <p className="empty-instruction">Use <code>.md</code> or <code>.markdown</code>, keep folders as you like, then restart the reader.</p>
+      <h1 id="empty-title">{hasFolders ? "Folders are ready." : "Your notes start here."}</h1>
+      <p>{hasFolders ? "Create a Markdown note inside a folder to start reading." : "This shelf is empty. Create a folder or a Markdown note to begin."}</p>
+      <p className="empty-instruction">New notes are saved directly inside <code>docs/</code> and appear here immediately.</p>
     </section>
   );
 }
 
 export default function App() {
   const [files, setFiles] = useState([]);
+  const [folders, setFolders] = useState([]);
   const [indexReady, setIndexReady] = useState(false);
   const [indexError, setIndexError] = useState("");
   const [activePath, setActivePath] = useState(readPathFromLocation);
@@ -81,8 +94,16 @@ export default function App() {
   const [documentError, setDocumentError] = useState("");
   const [loading, setLoading] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
+  const [createMode, setCreateMode] = useState("");
+  const [createParent, setCreateParent] = useState("");
+  const [createName, setCreateName] = useState("");
+  const [createContent, setCreateContent] = useState("");
+  const [createError, setCreateError] = useState("");
+  const [createBusy, setCreateBusy] = useState(false);
+  const [createNotice, setCreateNotice] = useState("");
   const articleRef = useRef(null);
-  const tree = useMemo(() => buildTree(files), [files]);
+  const createDialogRef = useRef(null);
+  const tree = useMemo(() => buildTree(files, folders), [files, folders]);
 
   const selectDocument = useCallback((path, replace = false) => {
     const url = new URL(window.location.href);
@@ -104,7 +125,9 @@ export default function App() {
       .then((manifest) => {
         if (cancelled) return;
         const indexedFiles = Array.isArray(manifest.files) ? manifest.files : [];
+        const indexedFolders = Array.isArray(manifest.folders) ? manifest.folders : [];
         setFiles(indexedFiles);
+        setFolders(indexedFolders);
         if (activePath && !indexedFiles.includes(activePath)) {
           selectDocument(indexedFiles[0] ?? "", true);
         } else if (!activePath && indexedFiles.length) {
@@ -120,6 +143,13 @@ export default function App() {
       });
     return () => { cancelled = true; };
   }, [selectDocument]);
+
+  useEffect(() => {
+    const dialog = createDialogRef.current;
+    if (!dialog) return;
+    if (createMode && !dialog.open) dialog.showModal();
+    else if (!createMode && dialog.open) dialog.close();
+  }, [createMode]);
 
   useEffect(() => {
     const onPopState = () => setActivePath(readPathFromLocation());
@@ -189,6 +219,52 @@ export default function App() {
     else window.scrollTo({ top: 0 });
   }
 
+  function startCreate(mode) {
+    setCreateMode(mode);
+    setCreateParent(activePath ? parentFolder(activePath) : "");
+    setCreateName("");
+    setCreateContent("");
+    setCreateError("");
+    setCreateNotice("");
+    setMenuOpen(false);
+  }
+
+  async function submitCreate(event) {
+    event.preventDefault();
+    if (createBusy) return;
+    setCreateBusy(true);
+    setCreateError("");
+    const isFolder = createMode === "folder";
+    try {
+      const response = await fetch(`/api/docs/${isFolder ? "folders" : "notes"}`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(isFolder
+          ? { parent: createParent, name: createName }
+          : { folder: createParent, name: createName, content: createContent }),
+      });
+      let result;
+      try {
+        result = await response.json();
+      } catch {
+        throw new Error("Folder and note creation requires the Vite development server. Start it with pnpm dev or pnpm dev:lan.");
+      }
+      if (!response.ok) throw new Error(result.error || "Could not create this item.");
+      if (!Array.isArray(result.files) || !Array.isArray(result.folders) || typeof result.createdPath !== "string") {
+        throw new Error("The local write service returned an invalid response.");
+      }
+      setFiles(result.files);
+      setFolders(result.folders);
+      setCreateMode("");
+      setCreateNotice(isFolder ? `Created folder “${result.createdPath}”.` : `Created “${result.createdPath}”.`);
+      if (!isFolder) selectDocument(result.createdPath);
+    } catch (error) {
+      setCreateError(error.message);
+    } finally {
+      setCreateBusy(false);
+    }
+  }
+
   return (
     <div className="reader-shell">
       <header className="mobile-header">
@@ -217,16 +293,20 @@ export default function App() {
           <h2>Study shelf</h2>
           <span>{files.length}</span>
         </div>
+        <div className="authoring-actions" aria-label="Create content">
+          <button type="button" onClick={() => startCreate("folder")}>New folder</button>
+          <button type="button" onClick={() => startCreate("note")}>New note</button>
+        </div>
         {indexError ? (
           <p className="navigation-message" role="status">{indexError}</p>
-        ) : !files.length && indexReady ? (
+        ) : !files.length && !folders.length && indexReady ? (
           <p className="navigation-message">Markdown files in <code>docs/</code> will appear here.</p>
         ) : (
           <nav className="folder-navigation">
             <FolderTree tree={tree} activePath={activePath} onSelect={selectDocument} />
           </nav>
         )}
-        <p className="sidebar-foot">A private shelf on this machine</p>
+        <p className="sidebar-foot">Anyone on this LAN can create folders and notes.</p>
       </aside>
 
       <main className="reader-main" onClick={followMarkdownLink}>
@@ -241,7 +321,7 @@ export default function App() {
         ) : indexError ? (
           <section className="reader-message reader-error" role="alert">The Markdown index is unavailable. Restart the dev server or rebuild the reader.</section>
         ) : !files.length ? (
-          <EmptyShelf />
+          <EmptyShelf hasFolders={folders.length > 0} />
         ) : documentError ? (
           <section className="reader-message reader-error" role="alert">{documentError}</section>
         ) : loading ? (
@@ -257,7 +337,60 @@ export default function App() {
             />
           </div>
         )}
+        {createNotice && <p className="create-notice" role="status">{createNotice}</p>}
       </main>
+      <dialog
+        ref={createDialogRef}
+        className="authoring-dialog"
+        aria-labelledby="authoring-title"
+        onCancel={() => setCreateMode("")}
+        onClose={() => {
+          setCreateMode("");
+          setCreateError("");
+        }}
+      >
+        <form className="authoring-form" onSubmit={submitCreate}>
+          <h2 id="authoring-title">{createMode === "folder" ? "Create a folder" : "Create a Markdown note"}</h2>
+          <label>
+            Save inside
+            <select value={createParent} onChange={(event) => setCreateParent(event.target.value)}>
+              <option value="">The shelf root</option>
+              {folders.map((folder) => <option key={folder} value={folder}>{folder}</option>)}
+            </select>
+          </label>
+          <label>
+            {createMode === "folder" ? "Folder name" : "Note name"}
+            <input
+              autoFocus
+              required
+              maxLength={200}
+              value={createName}
+              onChange={(event) => setCreateName(event.target.value)}
+              placeholder={createMode === "folder" ? "e.g. Mathematics" : "e.g. Complex numbers"}
+            />
+          </label>
+          {createMode === "note" && (
+            <label>
+              Markdown content
+              <textarea
+                maxLength={200000}
+                rows={9}
+                value={createContent}
+                onChange={(event) => setCreateContent(event.target.value)}
+                placeholder={"# Your note\n\nWrite Markdown here…"}
+              />
+              <span className="field-hint">Saved with a .md extension. Existing notes are never overwritten.</span>
+            </label>
+          )}
+          {createError && <p className="authoring-error" role="alert">{createError}</p>}
+          <div className="authoring-form-actions">
+            <button type="button" className="authoring-cancel" onClick={() => setCreateMode("")}>Cancel</button>
+            <button type="submit" className="authoring-submit" disabled={createBusy}>
+              {createBusy ? "Creating…" : createMode === "folder" ? "Create folder" : "Create note"}
+            </button>
+          </div>
+        </form>
+      </dialog>
     </div>
   );
 }

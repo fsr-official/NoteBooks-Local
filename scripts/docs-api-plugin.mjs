@@ -1,0 +1,120 @@
+import { rmdir, unlink } from "node:fs/promises";
+import path from "node:path";
+import { createDocsFolder, createMarkdownNote, DocsWriteError } from "./docs-writer.mjs";
+import { syncDocs } from "./sync-docs.mjs";
+
+const MAX_REQUEST_BYTES = 1024 * 1024 + 16 * 1024;
+
+function sendJson(response, statusCode, payload) {
+  response.statusCode = statusCode;
+  response.setHeader("Content-Type", "application/json; charset=utf-8");
+  response.setHeader("Cache-Control", "no-store");
+  response.setHeader("X-Content-Type-Options", "nosniff");
+  response.end(JSON.stringify(payload));
+}
+
+async function readJsonBody(request) {
+  if (!request.headers["content-type"]?.toLowerCase().startsWith("application/json")) {
+    throw new DocsWriteError("Send the request as application/json.", 415);
+  }
+
+  const chunks = [];
+  let bytes = 0;
+  for await (const chunk of request) {
+    bytes += chunk.length;
+    if (bytes > MAX_REQUEST_BYTES) {
+      throw new DocsWriteError("The request is too large.", 413);
+    }
+    chunks.push(chunk);
+  }
+
+  try {
+    const body = JSON.parse(Buffer.concat(chunks).toString("utf8"));
+    if (!body || typeof body !== "object" || Array.isArray(body)) {
+      throw new Error("Expected an object.");
+    }
+    return body;
+  } catch {
+    throw new DocsWriteError("The request body must be valid JSON.");
+  }
+}
+
+function validateOrigin(request) {
+  const origin = request.headers.origin;
+  if (!origin) return;
+
+  let parsedOrigin;
+  try {
+    parsedOrigin = new URL(origin);
+  } catch {
+    throw new DocsWriteError("Requests must come from this reader.", 403);
+  }
+  const expectedProtocol = request.socket.encrypted ? "https:" : "http:";
+  if (parsedOrigin.host !== request.headers.host || parsedOrigin.protocol !== expectedProtocol) {
+    throw new DocsWriteError("Requests must come from this reader.", 403);
+  }
+}
+
+export function docsApiPlugin(docsRoot = path.resolve(process.cwd(), "docs")) {
+  return {
+    name: "local-docs-authoring-api",
+    configureServer(server) {
+      server.middlewares.use((request, response, next) => {
+        let pathname;
+        try {
+          pathname = new URL(request.url ?? "/", "http://localhost").pathname;
+        } catch {
+          sendJson(response, 400, { error: "Invalid request path." });
+          return;
+        }
+
+        if (!pathname.startsWith("/api/docs/")) {
+          next();
+          return;
+        }
+
+        const handle = async () => {
+          if (request.method !== "POST") {
+            sendJson(response, 405, { error: "Use POST to create docs content." });
+            return;
+          }
+          validateOrigin(request);
+          const body = await readJsonBody(request);
+          let createdPath;
+
+          if (pathname === "/api/docs/folders") {
+            createdPath = await createDocsFolder(docsRoot, body.parent ?? "", body.name);
+          } else if (pathname === "/api/docs/notes") {
+            createdPath = await createMarkdownNote(docsRoot, body.folder ?? "", body.name, body.content);
+          } else {
+            sendJson(response, 404, { error: "Unknown docs action." });
+            return;
+          }
+
+          let manifest;
+          try {
+            manifest = await syncDocs(docsRoot, path.resolve(process.cwd(), "public"));
+          } catch (error) {
+            const createdAbsolutePath = path.join(docsRoot, ...createdPath.split("/"));
+            if (pathname === "/api/docs/folders") {
+              await rmdir(createdAbsolutePath);
+            } else {
+              await unlink(createdAbsolutePath);
+            }
+            throw error;
+          }
+          sendJson(response, 201, { createdPath, files: manifest.files, folders: manifest.folders });
+        };
+
+        void handle().catch((error) => {
+          if (response.headersSent) return;
+          const status = error instanceof DocsWriteError ? error.statusCode : 500;
+          if (status >= 500) server.config.logger.error(error.stack ?? error.message);
+          sendJson(response, status, {
+            error: status >= 500 ? "Could not update docs/. Check the server log." : error.message,
+          });
+        });
+      });
+    },
+  };
+}

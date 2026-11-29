@@ -129,6 +129,34 @@ a {
   font-variant-numeric: tabular-nums;
 }
 
+.authoring-actions {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 7px;
+  margin: 0 0 18px;
+}
+
+.authoring-actions button {
+  min-height: 34px;
+  padding: 6px 8px;
+  border: 1px solid #536a75;
+  border-radius: 2px;
+  color: #e4ecee;
+  background: #263d49;
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.authoring-actions button:last-child {
+  border-color: #b8cb77;
+  color: #eff4dc;
+  background: #35474a;
+}
+
+.authoring-actions button:hover {
+  background: #3a515c;
+}
+
 .folder-navigation {
   min-height: 0;
   overflow: auto;
@@ -227,7 +255,119 @@ a {
   border-top: 1px solid #3c515d;
   color: #91a5af;
   font-size: 11px;
+  line-height: 1.55;
   letter-spacing: 0.015em;
+}
+
+.create-notice {
+  position: fixed;
+  right: 22px;
+  bottom: 18px;
+  z-index: 18;
+  max-width: min(420px, calc(100vw - 36px));
+  margin: 0;
+  padding: 11px 15px;
+  border: 1px solid #aebf70;
+  color: #273b42;
+  background: #e7edcc;
+  font-size: 13px;
+  line-height: 1.45;
+}
+
+.authoring-dialog {
+  width: min(560px, calc(100vw - 32px));
+  max-height: min(88vh, 760px);
+  padding: 0;
+  overflow: auto;
+  border: 1px solid #cbd8dc;
+  border-radius: 3px;
+  color: var(--ink);
+  background: var(--paper);
+}
+
+.authoring-dialog::backdrop {
+  background: rgb(19 36 45 / 62%);
+}
+
+.authoring-form {
+  display: grid;
+  gap: 18px;
+  padding: clamp(22px, 5vw, 34px);
+}
+
+.authoring-form h2 {
+  margin: 0;
+  font-family: Georgia, "Iowan Old Style", "Times New Roman", serif;
+  font-size: 25px;
+  font-weight: 400;
+}
+
+.authoring-form label {
+  display: grid;
+  gap: 7px;
+  color: #526a76;
+  font-size: 13px;
+}
+
+.authoring-form input,
+.authoring-form select,
+.authoring-form textarea {
+  width: 100%;
+  min-height: 42px;
+  padding: 10px 11px;
+  border: 1px solid #c6d3d8;
+  border-radius: 2px;
+  color: #263c47;
+  background: #fff;
+  font: inherit;
+  font-size: 14px;
+}
+
+.authoring-form textarea {
+  min-height: 180px;
+  resize: vertical;
+  font-family: ui-monospace, "SFMono-Regular", Consolas, monospace;
+  line-height: 1.55;
+}
+
+.field-hint {
+  color: #7b8e97;
+  font-size: 12px;
+  line-height: 1.45;
+}
+
+.authoring-error {
+  margin: -5px 0 0;
+  color: #8a4538;
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+.authoring-form-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 9px;
+  margin-top: 2px;
+}
+
+.authoring-form-actions button {
+  min-height: 39px;
+  padding: 8px 14px;
+  border: 1px solid #bccbd1;
+  border-radius: 2px;
+  background: transparent;
+  cursor: pointer;
+}
+
+.authoring-form-actions .authoring-submit {
+  border-color: #536e7b;
+  color: #f3f6f7;
+  background: #2b4654;
+}
+
+.authoring-form-actions button:disabled {
+  cursor: wait;
+  opacity: 0.65;
 }
 
 .reader-main {

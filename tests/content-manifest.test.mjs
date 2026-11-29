@@ -20,6 +20,7 @@ test("stages only referenced local assets and excludes symlink targets", async (
 
   assert.deepEqual(first, {
     files: ["chapter.md", "sub/lesson.markdown"],
+    folders: ["media", "sub"],
     assets: ["media/study.svg"],
   });
   assert.deepEqual(second, first);
