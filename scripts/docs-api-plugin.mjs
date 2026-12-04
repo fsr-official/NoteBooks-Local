@@ -1,7 +1,7 @@
-import { rmdir, unlink } from "node:fs/promises";
+import { readFile, realpath, rmdir, unlink } from "node:fs/promises";
 import path from "node:path";
 import { createDocsFolder, createMarkdownNote, DocsWriteError } from "./docs-writer.mjs";
-import { syncDocs } from "./sync-docs.mjs";
+import { collectMarkdownPaths, syncDocs } from "./sync-docs.mjs";
 
 const MAX_REQUEST_BYTES = 1024 * 1024 + 16 * 1024;
 
@@ -55,6 +55,36 @@ function validateOrigin(request) {
   }
 }
 
+export async function readMarkdownContent(docsRoot, relativePath) {
+  const segments = relativePath.split("/");
+  if (
+    !relativePath ||
+    segments.some((segment) => !segment || segment === "." || segment === ".." || segment.includes("\\"))
+  ) {
+    throw new DocsWriteError("The note path is invalid.", 404);
+  }
+  if (![".md", ".markdown"].includes(path.posix.extname(relativePath).toLowerCase())) {
+    throw new DocsWriteError("The requested content is not a Markdown note.", 404);
+  }
+
+  const markdownPaths = await collectMarkdownPaths(docsRoot);
+  if (!markdownPaths.includes(relativePath)) {
+    throw new DocsWriteError("The requested Markdown note was not found.", 404);
+  }
+
+  const realRoot = await realpath(docsRoot);
+  const target = await realpath(path.join(realRoot, ...segments));
+  const relativeTarget = path.relative(realRoot, target);
+  if (
+    relativeTarget === ".." ||
+    relativeTarget.startsWith(`..${path.sep}`) ||
+    path.isAbsolute(relativeTarget)
+  ) {
+    throw new DocsWriteError("The requested note must stay inside docs/.", 404);
+  }
+  return readFile(target, "utf8");
+}
+
 export function docsApiPlugin(docsRoot = path.resolve(process.cwd(), "docs")) {
   return {
     name: "local-docs-authoring-api",
@@ -66,6 +96,35 @@ export function docsApiPlugin(docsRoot = path.resolve(process.cwd(), "docs")) {
         } catch {
           sendJson(response, 400, { error: "Invalid request path." });
           return;
+        }
+
+        if (pathname.startsWith("/content/") && ["GET", "HEAD"].includes(request.method)) {
+          let relativePath;
+          try {
+            relativePath = decodeURIComponent(pathname.slice("/content/".length));
+          } catch {
+            sendJson(response, 400, { error: "Invalid note path." });
+            return;
+          }
+          const extension = path.posix.extname(relativePath).toLowerCase();
+          if (extension === ".md" || extension === ".markdown") {
+            void readMarkdownContent(docsRoot, relativePath)
+              .then((content) => {
+                response.statusCode = 200;
+                response.setHeader("Content-Type", "text/markdown; charset=utf-8");
+                response.setHeader("Cache-Control", "no-store");
+                response.setHeader("X-Content-Type-Options", "nosniff");
+                response.end(request.method === "HEAD" ? undefined : content);
+              })
+              .catch((error) => {
+                const status = error instanceof DocsWriteError ? error.statusCode : 500;
+                if (status >= 500) server.config.logger.error(error.stack ?? error.message);
+                sendJson(response, status, {
+                  error: status >= 500 ? "Could not read docs/. Check the server log." : error.message,
+                });
+              });
+            return;
+          }
         }
 
         if (!pathname.startsWith("/api/docs/")) {

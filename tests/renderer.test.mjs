@@ -2,6 +2,9 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { renderMarkdown } from "../src/lib/markdown/renderer.js";
 import { parseDesmosExpressions } from "../src/lib/markdown/enhance.js";
+import { compileDesmos2D } from "../src/lib/desmos-2d.js";
+import { compileDesmos3D } from "../src/lib/desmos-3d.js";
+import { formatDesmosDiagnostic } from "../src/lib/desmos-source.js";
 
 const paths = ["chapter.md", "chapters/next.markdown"];
 
@@ -95,6 +98,32 @@ test("parses Desmos line metadata and JSON expressions", () => {
 {"id":"surface","latex":"z=x^2+y^2"}`), [
     { id: "expression-0", latex: "y=x^2", color: "#c74440", lineWidth: 3, hidden: true, sliderBounds: [0, 5] },
     { id: "surface", latex: "z=x^2+y^2" },
+  ]);
+});
+
+test("compiles 2D Desmos DSL expressions and formats located diagnostics", () => {
+  const result = compileDesmos2D("// A named curve with a visible label.\n@parabola [color=blue, showLabel]: y=x^2");
+
+  assert.equal(result.ok, true);
+  if (!result.ok) return;
+  assert.deepEqual(result.output.expressions, [
+    { id: "parabola", latex: "y=x^2", color: "#2d70b3", showLabel: true, label: "parabola" },
+  ]);
+
+  const invalid = compileDesmos2D("@curve [madeUp=true]: y=x");
+  assert.equal(invalid.ok, false);
+  if (invalid.ok) return;
+  assert.match(formatDesmosDiagnostic("@curve [madeUp=true]: y=x", invalid.diagnostics[0]), /E_UNKNOWN_ATTR · line 1/);
+});
+
+test("compiles a basic 3D Desmos DSL expression", () => {
+  const result = compileDesmos3D("@sphere: x^2+y^2+z^2=9");
+
+  assert.equal(result.ok, true);
+  if (!result.ok) return;
+  assert.equal(result.output.target, "3d");
+  assert.deepEqual(result.output.expressions, [
+    { id: "sphere", latex: "x^2+y^2+z^2=9" },
   ]);
 });
 

@@ -9,6 +9,7 @@ import taskLists from "markdown-it-task-lists";
 import texmath from "markdown-it-texmath";
 import katex from "katex";
 import hljs from "highlight.js/lib/common";
+import { headingPresentation } from "../monolithic-notes/parser.js";
 
 const calloutTypes = {
   abstract: "note", attention: "warning", bug: "warning", caution: "warning", cite: "note",
@@ -156,7 +157,12 @@ function replaceObsidianInline(text, currentPath, documentPaths, md) {
   return output + escapeHtml(text.slice(cursor));
 }
 
-function createParser(currentPath, documentPaths) {
+function featureEnabled(flags, feature) {
+  return flags ? flags[feature] : true;
+}
+
+function createParser(currentPath, documentPaths, options) {
+  const { flags, glossary = [] } = options;
   const md = new MarkdownIt({
     html: false,
     linkify: true,
@@ -171,11 +177,13 @@ function createParser(currentPath, documentPaths) {
     },
   });
   md.use(footnote).use(sub).use(sup).use(taskLists, { enabled: true });
-  md.use(texmath, {
-    engine: katex,
-    delimiters: ["dollars", "brackets", "beg_end"],
-    katexOptions: { throwOnError: false, strict: "ignore", output: "html" },
-  });
+  if (featureEnabled(flags, "mathjax")) {
+    md.use(texmath, {
+      engine: katex,
+      delimiters: ["dollars", "brackets", "beg_end"],
+      katexOptions: { throwOnError: false, strict: "ignore", output: "html" },
+    });
+  }
 
   md.block.ruler.before("paragraph", "local_standalone_callout", (state, startLine, _endLine, silent) => {
     const start = state.bMarks[startLine] + state.tShift[startLine];
@@ -327,10 +335,12 @@ function createParser(currentPath, documentPaths) {
       const token = state.tokens[index];
       if (token.type !== "heading_open") continue;
       const inline = state.tokens[index + 1];
-      const title = (inline?.children ?? [])
+      const tokenTitle = (inline?.children ?? [])
         .filter((child) => child.type === "text" || child.type === "code_inline")
         .map((child) => child.content).join("");
-      const base = slugify(title);
+      const level = Number(token.tag.slice(1));
+      const presentation = headingPresentation(`${"#".repeat(level)} ${inline?.content ?? tokenTitle}`);
+      const base = presentation?.id ?? slugify(tokenTitle);
       const count = (counts.get(base) ?? 0) + 1;
       counts.set(base, count);
       token.attrSet("id", count === 1 ? base : `${base}-${count}`);
@@ -342,13 +352,13 @@ function createParser(currentPath, documentPaths) {
     const token = tokens[index];
     const [language = "", ...optionsText] = token.info.trim().split(/\s+/);
     const kind = language.toLowerCase();
-    if (kind === "mermaid") {
+    if (kind === "mermaid" && featureEnabled(flags, "mermaid")) {
       return `<div class="obsidian-mermaid">${escapeHtml(token.content.trim())}</div>\n`;
     }
-    if (kind === "tikz") {
+    if (kind === "tikz" && featureEnabled(flags, "tikz")) {
       return `<div class="tikz-wrapper"><p class="diagram-status">Preparing TikZ figure…</p><pre class="tikz-source" hidden>${escapeHtml(token.content.trim())}</pre></div>\n`;
     }
-    if (kind === "desmos" || kind === "desmos3d") {
+    if ((kind === "desmos" || kind === "desmos3d") && featureEnabled(flags, "desmos")) {
       const settings = Object.fromEntries(optionsText.map((item) => item.split("=", 2)).filter((item) => item.length === 2));
       const height = Math.min(900, Math.max(240, Number.parseInt(settings.height, 10) || (kind === "desmos" ? 420 : 620)));
       const lock = ["none", "expressions", "sliders", "all"].includes(settings.lock) ? settings.lock : "none";
@@ -363,8 +373,20 @@ function createParser(currentPath, documentPaths) {
   return md;
 }
 
-export function renderMarkdown(markdown, currentPath = "", documentPaths = []) {
+function renderGlossary(md, entries) {
+  if (!entries.length) return "";
+  const definitions = entries.map(({ term, aliases, definition }) => {
+    const aliasMarkup = aliases.length
+      ? `<span class="monolithic-glossary-aliases">Aliases: ${aliases.map((alias) => md.renderInline(alias)).join(", ")}</span>`
+      : "";
+    return `<div class="monolithic-glossary-entry"><dt>${md.renderInline(term)}</dt>${aliasMarkup}<dd>${md.renderInline(definition)}</dd></div>`;
+  }).join("");
+  return `<section class="monolithic-glossary" aria-label="Glossary"><h2>Glossary</h2><dl>${definitions}</dl></section>\n`;
+}
+
+export function renderMarkdown(markdown, currentPath = "", documentPaths = [], options = {}) {
   const source = markdown.replace(/^---[ \t]*\r?\n[\s\S]*?\r?\n---[ \t]*(?:\r?\n|$)/, "");
   const path = currentPath || documentPaths[0] || "note.md";
-  return createParser(path, documentPaths).render(source);
+  const md = createParser(path, documentPaths, options);
+  return `${md.render(source)}${renderGlossary(md, options.flags?.glossary ? options.glossary ?? [] : [])}`;
 }
