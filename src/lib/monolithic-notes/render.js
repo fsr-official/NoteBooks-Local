@@ -259,19 +259,24 @@ function renderMarkdownWithGlossary(markdown, currentPath, documentPaths, flags,
   const markdownWithGlossaryMarkers = matches.length
     ? matches.map((segment) => {
       if (segment.type === "text") return segment.text;
-      const marker = `NBV2GLOSSARYMARKER${idPrefix}${markerIndex++}END`;
-      markerMatches.set(marker, segment);
+      const index = markerIndex++;
+      let marker = `NBV2GLOSSARYMARKER${idPrefix}${index}END`;
+      while (markdown.includes(marker)) marker += "X";
+      markerMatches.set(marker, {
+        segment,
+        definitionId: `glossary-${idPrefix}${index}`,
+      });
       return marker;
     }).join("")
     : markdown;
   let html = renderMarkdown(markdownWithGlossaryMarkers, currentPath, documentPaths, { flags });
-  for (const [marker, match] of markerMatches) {
-    const definitionId = `glossary-${marker}`;
+  for (const [marker, { segment, definitionId }] of markerMatches) {
+    const match = segment;
     const accessibleDefinition = escapeHtml(match.definition).replace(/\r\n|\r|\n/gu, " ");
     const definitionHtml = renderMarkdown(match.definition, currentPath, documentPaths, { flags })
       .replace(/^<p>|<\/p>\s*$/gu, "");
     const tooltip = `<span class="monolithic-glossary-term" tabindex="0" role="term" aria-describedby="${definitionId}" title="${accessibleDefinition}"><abbr>${escapeHtml(match.displayText)}</abbr><span id="${definitionId}" class="monolithic-glossary-sr-only">Definition: ${accessibleDefinition}</span><span class="monolithic-glossary-tooltip" role="tooltip" aria-hidden="true">${definitionHtml}</span></span>`;
-    html = html.replace(marker, tooltip);
+    html = html.replaceAll(marker, tooltip);
   }
   return html;
 }

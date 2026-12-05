@@ -85,10 +85,62 @@ export async function readMarkdownContent(docsRoot, relativePath) {
   return readFile(target, "utf8");
 }
 
-export function docsApiPlugin(docsRoot = path.resolve(process.cwd(), "docs")) {
+export function docsApiPlugin(
+  docsRoot = path.resolve(process.cwd(), "docs"),
+  outputRoot = path.resolve(process.cwd(), "public"),
+) {
   return {
     name: "local-docs-authoring-api",
     configureServer(server) {
+      if (server.watcher) {
+        const absoluteDocsRoot = path.resolve(docsRoot);
+        const watchedEvents = new Set(["add", "addDir", "change", "unlink", "unlinkDir"]);
+        let timer;
+        let syncing = false;
+        let changedDuringSync = false;
+
+        const syncChangedDocs = async () => {
+          if (syncing) {
+            changedDuringSync = true;
+            return;
+          }
+          syncing = true;
+          do {
+            changedDuringSync = false;
+            try {
+              const manifest = await syncDocs(docsRoot, outputRoot);
+              server.ws.send({
+                type: "custom",
+                event: "notebooks:docs-updated",
+                data: { files: manifest.files, folders: manifest.folders },
+              });
+            } catch (error) {
+              server.config.logger.error(error.stack ?? error.message);
+            }
+          } while (changedDuringSync);
+          syncing = false;
+        };
+
+        const scheduleDocsSync = (event, changedPath) => {
+          if (!watchedEvents.has(event) || !changedPath) return;
+          const relativePath = path.relative(absoluteDocsRoot, path.resolve(changedPath));
+          if (
+            relativePath === ".." ||
+            relativePath.startsWith(`..${path.sep}`) ||
+            path.isAbsolute(relativePath)
+          ) return;
+          clearTimeout(timer);
+          timer = setTimeout(() => { void syncChangedDocs(); }, 120);
+        };
+
+        server.watcher.add(absoluteDocsRoot);
+        server.watcher.on("all", scheduleDocsSync);
+        server.httpServer?.once("close", () => {
+          clearTimeout(timer);
+          server.watcher.off("all", scheduleDocsSync);
+        });
+      }
+
       server.middlewares.use((request, response, next) => {
         let pathname;
         try {
@@ -152,7 +204,7 @@ export function docsApiPlugin(docsRoot = path.resolve(process.cwd(), "docs")) {
 
           let manifest;
           try {
-            manifest = await syncDocs(docsRoot, path.resolve(process.cwd(), "public"));
+            manifest = await syncDocs(docsRoot, outputRoot);
           } catch (error) {
             const createdAbsolutePath = path.join(docsRoot, ...createdPath.split("/"));
             if (pathname === "/api/docs/folders") {

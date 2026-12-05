@@ -13,6 +13,10 @@ function isMarkdown(filePath) {
   return markdownExtensions.has(path.posix.extname(filePath).toLowerCase());
 }
 
+function isPdf(filePath) {
+  return path.posix.extname(filePath).toLowerCase() === ".pdf";
+}
+
 async function walkFiles(directory, relativeDirectory = "", folders = []) {
   const entries = await readdir(directory, { withFileTypes: true });
   entries.sort((left, right) => left.name < right.name ? -1 : left.name > right.name ? 1 : 0);
@@ -86,15 +90,17 @@ export async function collectContent(sourceRoot) {
   await validateSourceRoot(sourceRoot);
   const folders = [];
   const allFiles = await walkFiles(sourceRoot, "", folders);
-  const files = allFiles.filter(isMarkdown);
+  const files = allFiles.filter((filePath) => isMarkdown(filePath) || isPdf(filePath));
+  const markdownFiles = files.filter(isMarkdown);
   const availableFiles = new Set(allFiles);
+  const contentFiles = new Set(files);
   const assets = new Set();
 
-  for (const filePath of files) {
+  for (const filePath of markdownFiles) {
     const markdown = await readFile(path.join(sourceRoot, ...filePath.split("/")), "utf8");
     for (const reference of extractReferences(markdown)) {
       const target = localReferencePath(reference, filePath);
-      if (target && availableFiles.has(target) && !isMarkdown(target)) assets.add(target);
+      if (target && availableFiles.has(target) && !contentFiles.has(target)) assets.add(target);
     }
   }
   return { files, folders, assets: [...assets].sort() };
@@ -110,7 +116,7 @@ export async function syncDocs(sourceRoot = docsRoot, outputRoot = publicRoot) {
 
   await rm(contentOutput, { recursive: true, force: true });
   await mkdir(contentOutput, { recursive: true });
-  for (const filePath of [...payload.files, ...payload.assets]) {
+  for (const filePath of new Set([...payload.files, ...payload.assets])) {
     const sourcePath = path.join(absoluteSource, ...filePath.split("/"));
     const targetPath = path.join(contentOutput, ...filePath.split("/"));
     await mkdir(path.dirname(targetPath), { recursive: true });

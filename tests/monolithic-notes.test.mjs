@@ -74,7 +74,8 @@ test("renders glossary hover definitions and keeps summaries outside the note HT
   assert.equal(summaries[0].heading, "1. Section");
   assert.match(summaries[0].html, /A concise summary with/);
   assert.match(summaries[0].html, /<abbr>Term<\/abbr>/);
-  assert.match(summaries[0].html, /id="glossary-NBV2GLOSSARYMARKERsummary-0-0END"/);
+  assert.match(summaries[0].html, /id="glossary-summary-0-0"/);
+  assert.doesNotMatch(summaries[0].html, /NBV2GLOSSARYMARKER/);
   assert.match(summaries[0].html, /class="katex"/);
   assert.doesNotMatch(summaries[0].html, /class="monolithic-glossary"/);
   assert.doesNotMatch(html, /class="monolithic-summary"/);
@@ -86,7 +87,32 @@ test("renders glossary hover definitions and keeps summaries outside the note HT
   assert.match(html, /class="monolithic-glossary-term"[^>]+role="term"/);
   assert.match(html, /class="monolithic-glossary-tooltip" role="tooltip"/);
   assert.match(html, /Definition: A short definition\./);
+  assert.doesNotMatch(html, /NBV2GLOSSARYMARKER/);
   assert.doesNotMatch(html, /<H!|<S!|<G!/);
+});
+
+test("keeps glossary markers out of math-enabled summaries", () => {
+  const source = [
+    "<H! -- FLAGS",
+    "@EnableMathJaxRendering",
+    "@EnableSummaryParsing",
+    "@EnableGlossaryParsing",
+    "--H>",
+    "## Force",
+    "<S! -- SUMMARY",
+    "1 N = $1 kg m s^{-2} = 10^5 dyne$; $1 kgf = 9.8 N$, since kgf = g force in N.",
+    "--S>",
+    "<G! -- GLOSSARY",
+    "kgf ==> kilogram-force.",
+    "--G>",
+  ].join("\n");
+  const { summaries } = renderMonolithicNote(source, "force.md", ["force.md"]);
+  const summaryHtml = summaries[0].html;
+
+  assert.match(summaryHtml, /class="katex"/);
+  assert.equal((summaryHtml.match(/<abbr>kgf<\/abbr>/gu) ?? []).length, 1);
+  assert.match(summaryHtml, /id="glossary-summary-0-0"/);
+  assert.doesNotMatch(summaryHtml, /NBV2GLOSSARYMARKER/);
 });
 
 test("glossary overlays in summaries follow the glossary flag", () => {

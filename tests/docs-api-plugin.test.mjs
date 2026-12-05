@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { mkdtemp, mkdir, rm, writeFile } from "node:fs/promises";
+import { mkdtemp, mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import test from "node:test";
@@ -15,7 +15,24 @@ async function createTempDocs(t) {
 
 function installContentMiddleware(docsRoot) {
   let middleware;
-  docsApiPlugin(docsRoot).configureServer({
+  let watchAll;
+  let resolveDocsUpdate;
+  const updates = [];
+  docsApiPlugin(docsRoot, path.join(path.dirname(docsRoot), "public")).configureServer({
+    watcher: {
+      add() {},
+      on(event, handler) {
+        if (event === "all") watchAll = handler;
+      },
+      off() {},
+    },
+    ws: {
+      send(message) {
+        updates.push(message);
+        resolveDocsUpdate?.(message);
+        resolveDocsUpdate = null;
+      },
+    },
     middlewares: {
       use(handler) {
         middleware = handler;
@@ -24,7 +41,7 @@ function installContentMiddleware(docsRoot) {
     config: { logger: { error() {} } },
   });
 
-  return (url, method = "GET") => new Promise((resolve) => {
+  const request = (url, method = "GET") => new Promise((resolve) => {
     let passedToNext = false;
     const response = {
       headers: new Map(),
@@ -40,6 +57,10 @@ function installContentMiddleware(docsRoot) {
       resolve({ passedToNext });
     });
   });
+  request.emitFileEvent = (event, filePath) => watchAll(event, filePath);
+  request.waitForDocsUpdate = () => new Promise((resolve) => { resolveDocsUpdate = resolve; });
+  request.docsUpdates = updates;
+  return request;
 }
 
 test("serves Markdown from docs through the live content route", async (t) => {
@@ -69,4 +90,21 @@ test("rejects paths that escape docs", async (t) => {
   const docs = await createTempDocs(t);
 
   await assert.rejects(readMarkdownContent(docs, "../outside.md"), /path is invalid/i);
+});
+
+test("rescans docs after files are added while the server is running", async (t) => {
+  const docs = await createTempDocs(t);
+  const request = installContentMiddleware(docs);
+  const notePath = path.join(docs, "Science", "Physics", "new-note.md");
+  const waitForUpdate = request.waitForDocsUpdate();
+  await writeFile(notePath, "# New note\n");
+  request.emitFileEvent("add", notePath);
+
+  const message = await waitForUpdate;
+  assert.equal(message.type, "custom");
+  assert.equal(message.event, "notebooks:docs-updated");
+  assert.ok(message.data.files.includes("Science/Physics/new-note.md"));
+
+  const manifest = JSON.parse(await readFile(path.join(path.dirname(docs), "public", "files.json"), "utf8"));
+  assert.ok(manifest.files.includes("Science/Physics/new-note.md"));
 });

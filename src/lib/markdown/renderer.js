@@ -123,7 +123,7 @@ function renderEmbed(rawValue, currentPath, documentPaths, md) {
     return `<video class="obsidian-embed obsidian-video" controls src="${escapeHtml(src)}"${dimensions}>${safeLabel}</video>`;
   }
   if (extension === "pdf") {
-    return `<iframe class="obsidian-embed obsidian-pdf" loading="lazy" src="${escapeHtml(src)}" title="${safeLabel}"></iframe>`;
+    return `<div class="obsidian-embed obsidian-pdf" data-pdf-src="${escapeHtml(src)}" data-pdf-file-name="${safeLabel}" data-pdf-file-key="${escapeHtml(targetPath)}"></div>`;
   }
   const href = wikilinkHref(targetPath, null, currentPath, documentPaths);
   return `<a class="obsidian-embed obsidian-transclusion" href="${escapeHtml(href)}">Embedded file: ${safeLabel}</a>`;

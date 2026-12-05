@@ -60,6 +60,15 @@ z=x^2+y^2
   assert.match(html, /<mark>important<\/mark>/);
 });
 
+test("mounts the local PDF reader for embedded PDF files", () => {
+  const html = renderMarkdown("![[media/lesson.pdf|Lesson handout]]", "Science/chapter.md", paths);
+
+  assert.match(html, /class="obsidian-embed obsidian-pdf"/);
+  assert.match(html, /data-pdf-src="\/content\/Science\/media\/lesson\.pdf"/);
+  assert.match(html, /data-pdf-file-name="Lesson handout"/);
+  assert.match(html, /data-pdf-file-key="media\/lesson\.pdf"/);
+});
+
 test("raw HTML is escaped and unsafe link schemes are not emitted", () => {
   const html = renderMarkdown(
     '<script>alert("no")</script>\n\n[bad](javascript:alert(1))\n\n![bad](javascript:alert(1))',

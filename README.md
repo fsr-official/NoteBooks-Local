@@ -1,6 +1,6 @@
 # NoteBooks Local
 
-A static, single-user Markdown reader for study notes stored in `docs/`. It indexes `.md` and `.markdown` files at startup/build time, keeps their folder hierarchy, and stages Markdown plus referenced local media under the app's same-origin `public/content/`.
+A static, single-user reader for Markdown notes and PDFs stored in `docs/`. It keeps their folder hierarchy and stages notes, PDFs, and referenced local media under the app's same-origin `public/content/`.
 
 ## Run locally
 
@@ -9,14 +9,14 @@ pnpm install
 pnpm dev
 ```
 
-The development server binds to `127.0.0.1`. Open the URL printed by Vite. Use **New folder** and **New note** in the reader to add content directly to `docs/`. The index refreshes as soon as a folder or note is created. The production files are built with:
+The development server binds to `127.0.0.1`. Open the URL printed by Vite. It scans `docs/` at startup and watches it while running, so added, changed, or removed files appear in the explorer automatically. Use **New folder** and **New note** to add content directly to `docs/`. The production files are built with:
 
 ```sh
 pnpm build
 pnpm preview
 ```
 
-`pnpm test` runs the focused manifest and renderer tests.
+`pnpm test` runs the focused manifest and renderer tests. PDFs are rendered in-app both when opened from the explorer and when embedded in a Markdown note.
 
 ## Create folders and notes
 

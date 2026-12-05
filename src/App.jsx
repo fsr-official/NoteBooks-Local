@@ -1,8 +1,7 @@
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { enhanceMarkdown } from "./lib/markdown/enhance.js";
 import { renderMonolithicNote } from "./lib/monolithic-notes/render.js";
 import {
-  findSectionForTarget,
   moveSectionBodiesToPane,
   organizeMonolithicNote,
   restoreMonolithicStructure,
@@ -34,6 +33,10 @@ function displayName(path) {
   return path.split("/").at(-1).replace(/\.(?:md|markdown)$/i, "");
 }
 
+function isPdfPath(path) {
+  return /\.pdf$/i.test(path);
+}
+
 function parentFolder(path) {
   const separator = path.lastIndexOf("/");
   return separator === -1 ? "" : path.slice(0, separator);
@@ -46,6 +49,8 @@ function encodedPath(path) {
 function readPathFromLocation() {
   return new URLSearchParams(window.location.search).get("file") ?? "";
 }
+
+const PdfReader = lazy(() => import("./components/pdf-reader.tsx"));
 
 function collectOutline(article) {
   return [...article.querySelectorAll("h2[id], h3[id]")]
@@ -138,6 +143,7 @@ function EmptyShelf({ hasFolders }) {
 export default function App() {
   const [files, setFiles] = useState([]);
   const [folders, setFolders] = useState([]);
+  const [docsRevision, setDocsRevision] = useState(0);
   const [indexReady, setIndexReady] = useState(false);
   const [indexError, setIndexError] = useState("");
   const [activePath, setActivePath] = useState(readPathFromLocation);
@@ -145,12 +151,11 @@ export default function App() {
   const [documentError, setDocumentError] = useState("");
   const [loading, setLoading] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
-  const [filesPanelOpen, setFilesPanelOpen] = useState(false);
+  const [filesPanelOpen, setFilesPanelOpen] = useState(true);
   const [outlineItems, setOutlineItems] = useState([]);
   const [activeHeadingId, setActiveHeadingId] = useState("");
   const [studyView, setStudyView] = useState("learn");
   const [studySections, setStudySections] = useState([]);
-  const [activeSectionId, setActiveSectionId] = useState("");
   const [paneSectionId, setPaneSectionId] = useState("");
   const [printMode, setPrintMode] = useState(false);
   const [createMode, setCreateMode] = useState("");
@@ -161,31 +166,11 @@ export default function App() {
   const [createBusy, setCreateBusy] = useState(false);
   const [createNotice, setCreateNotice] = useState("");
   const articleRef = useRef(null);
-  const sectionPaneRef = useRef(null);
   const paneContentRef = useRef(null);
-  const scrollSyncRef = useRef({ origin: "", timeout: 0 });
-  const outlineNavigationRef = useRef(null);
-  const outlineItemRefs = useRef(new Map());
   const studySectionsRef = useRef([]);
+  const docsRevisionRef = useRef(0);
   const createDialogRef = useRef(null);
   const tree = useMemo(() => buildTree(files, folders), [files, folders]);
-
-  const markScrollSync = useCallback((origin) => {
-    const sync = scrollSyncRef.current;
-    window.clearTimeout(sync.timeout);
-    sync.origin = origin;
-    sync.timeout = window.setTimeout(() => {
-      sync.origin = "";
-      sync.timeout = 0;
-    }, 600);
-  }, []);
-
-  const clearScrollSync = useCallback(() => {
-    const sync = scrollSyncRef.current;
-    window.clearTimeout(sync.timeout);
-    sync.origin = "";
-    sync.timeout = 0;
-  }, []);
 
   const selectDocument = useCallback((path, replace = false) => {
     const url = new URL(window.location.href);
@@ -207,26 +192,48 @@ export default function App() {
         return response.json();
       })
       .then((manifest) => {
-        if (cancelled) return;
+        if (cancelled || docsRevisionRef.current > 0) return;
         const indexedFiles = Array.isArray(manifest.files) ? manifest.files : [];
         const indexedFolders = Array.isArray(manifest.folders) ? manifest.folders : [];
         setFiles(indexedFiles);
         setFolders(indexedFolders);
         if (activePath && !indexedFiles.includes(activePath)) {
-          selectDocument(indexedFiles[0] ?? "", true);
-        } else if (!activePath && indexedFiles.length) {
-          selectDocument(indexedFiles[0], true);
+          selectDocument("", true);
+          setFilesPanelOpen(true);
         }
         setIndexReady(true);
       })
       .catch((error) => {
-        if (!cancelled) {
+        if (!cancelled && docsRevisionRef.current === 0) {
           setIndexError(error.message);
           setIndexReady(true);
         }
       });
     return () => { cancelled = true; };
   }, [selectDocument]);
+
+  useEffect(() => {
+    if (!import.meta.hot) return undefined;
+    const onDocsUpdated = (manifest) => {
+      if (!Array.isArray(manifest?.files) || !Array.isArray(manifest?.folders)) {
+        setIndexError("The live docs index returned an invalid response.");
+        return;
+      }
+      const indexedFiles = manifest.files;
+      setFiles(indexedFiles);
+      setFolders(manifest.folders);
+      setIndexError("");
+      setIndexReady(true);
+      docsRevisionRef.current += 1;
+      setDocsRevision((revision) => revision + 1);
+      if (activePath && !indexedFiles.includes(activePath)) {
+        selectDocument("", true);
+        setFilesPanelOpen(true);
+      }
+    };
+    import.meta.hot.on("notebooks:docs-updated", onDocsUpdated);
+    return () => import.meta.hot.off("notebooks:docs-updated", onDocsUpdated);
+  }, [activePath, selectDocument]);
 
   useEffect(() => {
     const dialog = createDialogRef.current;
@@ -246,10 +253,11 @@ export default function App() {
   }, []);
 
   useEffect(() => {
-    if (!activePath) {
+    if (!activePath || isPdfPath(activePath)) {
       setMarkdown("");
       setDocumentError("");
       setLoading(false);
+      if (activePath) document.title = `${displayName(activePath)} — NoteBooks Local`;
       return;
     }
     let cancelled = false;
@@ -274,7 +282,7 @@ export default function App() {
         }
       });
     return () => { cancelled = true; };
-  }, [activePath]);
+  }, [activePath, docsRevision]);
 
   const renderedNote = useMemo(
     () => activePath && markdown ? renderMonolithicNote(markdown, activePath, files) : null,
@@ -288,8 +296,7 @@ export default function App() {
 
   const changeStudyView = useCallback((nextView) => {
     setStudyView(nextView);
-    setPaneSectionId(activeSectionId);
-  }, [activeSectionId]);
+  }, []);
 
   useEffect(() => {
     setOutlineItems(articleRef.current ? collectOutline(articleRef.current) : []);
@@ -299,7 +306,6 @@ export default function App() {
     const article = articleRef.current;
     if (!article || !renderedNote) {
       setStudySections([]);
-      setActiveSectionId("");
       setPaneSectionId("");
       return undefined;
     }
@@ -318,8 +324,7 @@ export default function App() {
     } catch {
       hashId = window.location.hash.slice(1);
     }
-    const initial = findSectionForTarget(records, hashId) ?? records[0] ?? null;
-    setActiveSectionId(initial?.id ?? "");
+    const initial = records.find(({ id }) => id === hashId) ?? records[0] ?? null;
     setPaneSectionId(initial?.id ?? "");
 
     return () => {
@@ -350,20 +355,6 @@ export default function App() {
         current = heading;
       }
       setActiveHeadingId((currentId) => currentId === current.id ? currentId : current.id);
-      if (!printMode && scrollSyncRef.current.origin !== "pane") {
-        markScrollSync("notes");
-      }
-
-      const visibleSections = studySectionsRef.current.filter((section) => section.element.getClientRects().length > 0);
-      let currentSection = visibleSections[0];
-      for (const section of visibleSections) {
-        if (section.headingNode.getBoundingClientRect().top > threshold) break;
-        currentSection = section;
-      }
-      if (currentSection) {
-        setActiveSectionId((currentId) => currentId === currentSection.id ? currentId : currentSection.id);
-        setPaneSectionId((currentId) => currentId === currentSection.id ? currentId : currentSection.id);
-      }
     };
     const scheduleUpdate = () => {
       if (!frame) frame = window.requestAnimationFrame(updateActiveHeading);
@@ -377,37 +368,14 @@ export default function App() {
       window.removeEventListener("resize", scheduleUpdate);
       window.cancelAnimationFrame(frame);
     };
-  }, [rendered, studySections, studyView, printMode, markScrollSync]);
-
-  useEffect(() => {
-    const navigation = outlineNavigationRef.current;
-    const item = outlineItemRefs.current.get(activeHeadingId);
-    if (!navigation || !item) return;
-
-    const navBounds = navigation.getBoundingClientRect();
-    const itemBounds = item.getBoundingClientRect();
-    const padding = 8;
-    let scrollTop = navigation.scrollTop;
-    if (itemBounds.top < navBounds.top + padding) {
-      scrollTop += itemBounds.top - navBounds.top - padding;
-    } else if (itemBounds.bottom > navBounds.bottom - padding) {
-      scrollTop += itemBounds.bottom - navBounds.bottom + padding;
-    } else {
-      return;
-    }
-
-    navigation.scrollTo({
-      top: scrollTop,
-      behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth",
-    });
-  }, [activeHeadingId]);
+  }, [rendered, studyView, printMode]);
 
   useEffect(() => {
     if (rendered && articleRef.current) {
       const flags = renderedNote?.parsed.mode === "v2" ? renderedNote.parsed.flags : null;
-      void enhanceMarkdown(articleRef.current, flags);
+      void enhanceMarkdown(articleRef.current, flags, docsRevision);
     }
-  }, [rendered, renderedNote, studySections]);
+  }, [rendered, renderedNote, studySections, docsRevision]);
 
   useLayoutEffect(() => {
     const pane = paneContentRef.current;
@@ -425,122 +393,25 @@ export default function App() {
     if (showBody) {
       moveSectionBodiesToPane(selected, pane);
       const flags = renderedNote?.parsed.mode === "v2" ? renderedNote.parsed.flags : null;
-      void enhanceMarkdown(pane, flags);
+      void enhanceMarkdown(pane, flags, docsRevision);
     } else {
       pane.innerHTML = summaryPaneMarkup(selected);
       const flags = renderedNote?.parsed.mode === "v2" ? renderedNote.parsed.flags : null;
-      void enhanceMarkdown(pane, flags);
+      void enhanceMarkdown(pane, flags, docsRevision);
     }
-    if (!printMode) markScrollSync("notes");
     pane.scrollTop = 0;
     return undefined;
-  }, [studySections, paneSectionId, studyView, renderedNote, printMode, markScrollSync]);
-
-  useLayoutEffect(() => {
-    if (printMode || !activeHeadingId) return;
-    const pane = paneContentRef.current;
-    if (!pane || pane.scrollHeight <= pane.clientHeight) return;
-    const item = studyView === "learn"
-      ? [...pane.querySelectorAll(".summary-pane-item[data-for]")]
-        .find((candidate) => candidate.dataset.for === activeHeadingId)
-      : [...pane.querySelectorAll("[data-study-heading-id]")]
-        .find((candidate) => candidate.dataset.studyHeadingId === activeHeadingId);
-    if (!item) return;
-
-    const paneBounds = pane.getBoundingClientRect();
-    const itemBounds = item.getBoundingClientRect();
-    if (Math.abs(itemBounds.top - paneBounds.top - 10) <= 16) return;
-    markScrollSync("notes");
-    pane.scrollTo({
-      top: pane.scrollTop + itemBounds.top - paneBounds.top - 10,
-      behavior: "auto",
-    });
-  }, [activeHeadingId, paneSectionId, studyView, printMode, markScrollSync]);
+  }, [studySections, paneSectionId, studyView, renderedNote, printMode, docsRevision]);
 
   useEffect(() => {
-    const pane = paneContentRef.current;
-    const article = articleRef.current;
-    if (!pane || printMode) return undefined;
-
-    let frame = 0;
-    const updateFromPane = () => {
-      frame = 0;
-      if (scrollSyncRef.current.origin === "notes") return;
-      const items = studyView === "learn"
-        ? [...pane.querySelectorAll(".summary-pane-item[data-for]")]
-        : [...pane.querySelectorAll("[data-study-heading-id]")];
-      if (!items.length || pane.scrollHeight <= pane.clientHeight) return;
-
-      const threshold = pane.getBoundingClientRect().top + 40;
-      let current = items[0];
-      for (const item of items) {
-        if (item.getBoundingClientRect().top > threshold) break;
-        current = item;
-      }
-      const headingId = studyView === "learn"
-        ? current.dataset.for
-        : current.dataset.studyHeadingId;
-      const heading = document.getElementById(headingId);
-      if (!heading?.getClientRects().length) return;
-      const section = findSectionForTarget(studySectionsRef.current, heading);
-      if (!section) return;
-
-      markScrollSync("pane");
-      setActiveHeadingId((currentId) => currentId === heading.id ? currentId : heading.id);
-      setActiveSectionId((currentId) => currentId === section.id ? currentId : section.id);
-      setPaneSectionId((currentId) => currentId === section.id ? currentId : section.id);
-      heading.scrollIntoView({ block: "start", behavior: "auto" });
-    };
-    const scheduleUpdate = () => {
-      if (!frame) frame = window.requestAnimationFrame(updateFromPane);
-    };
-    const onUserScroll = () => clearScrollSync();
-
-    pane.addEventListener("scroll", scheduleUpdate, { passive: true });
-    pane.addEventListener("wheel", onUserScroll, { passive: true });
-    pane.addEventListener("touchstart", onUserScroll, { passive: true });
-    pane.addEventListener("pointerdown", onUserScroll);
-    article?.addEventListener("wheel", onUserScroll, { passive: true });
-    article?.addEventListener("touchstart", onUserScroll, { passive: true });
-    article?.addEventListener("pointerdown", onUserScroll);
-    return () => {
-      pane.removeEventListener("scroll", scheduleUpdate);
-      pane.removeEventListener("wheel", onUserScroll);
-      pane.removeEventListener("touchstart", onUserScroll);
-      pane.removeEventListener("pointerdown", onUserScroll);
-      article?.removeEventListener("wheel", onUserScroll);
-      article?.removeEventListener("touchstart", onUserScroll);
-      article?.removeEventListener("pointerdown", onUserScroll);
-      window.cancelAnimationFrame(frame);
-    };
-  }, [studySections, studyView, printMode, markScrollSync, clearScrollSync]);
-
-  useEffect(() => {
-    const article = articleRef.current;
-    if (!article || !studySections.length) return undefined;
-
-    const revealTarget = (id) => {
-      let decoded = id;
-      try {
-        decoded = decodeURIComponent(id);
-      } catch {
-        decoded = id;
-      }
-      const target = document.getElementById(decoded);
-      const section = findSectionForTarget(studySections, target ?? decoded);
-      if (!section) return;
-      if (target && ["H2", "H3"].includes(target.tagName)) setActiveHeadingId(target.id);
-      setActiveSectionId(section.id);
-      setPaneSectionId(section.id);
-      requestAnimationFrame(() => {
-        (target?.getClientRects().length ? target : section.headingNode)
-          .scrollIntoView({ block: "start", behavior: "auto" });
-      });
-    };
-
     const onHashChange = () => {
-      const id = window.location.hash.slice(1);
-      if (id) revealTarget(id);
+      let id = window.location.hash.slice(1);
+      try {
+        id = decodeURIComponent(id);
+      } catch {
+        id = window.location.hash.slice(1);
+      }
+      if (studySections.some((section) => section.id === id)) setPaneSectionId(id);
     };
     window.addEventListener("hashchange", onHashChange);
     if (window.location.hash) onHashChange();
@@ -587,12 +458,7 @@ export default function App() {
     const href = anchor.getAttribute("href") ?? "";
     if (href.startsWith("#")) {
       const targetId = decodeURIComponent(href.slice(1));
-      const section = findSectionForTarget(studySectionsRef.current, targetId);
-      if (section) {
-        if (outlineItems.some((item) => item.id === targetId)) setActiveHeadingId(targetId);
-        setActiveSectionId(section.id);
-        setPaneSectionId(section.id);
-      }
+      if (studySectionsRef.current.some((section) => section.id === targetId)) setPaneSectionId(targetId);
       return;
     }
     if (!href.startsWith("/?file=")) return;
@@ -615,22 +481,14 @@ export default function App() {
     } catch {
       targetId = id;
     }
-    const target = document.getElementById(targetId);
-    const section = findSectionForTarget(studySectionsRef.current, target ?? targetId);
-    if (!section) return;
-    setActiveHeadingId(targetId);
-    setActiveSectionId(section.id);
-    setPaneSectionId(section.id);
+    if (studySectionsRef.current.some((section) => section.id === targetId)) setPaneSectionId(targetId);
     setMenuOpen(false);
   }
 
   function stepPane(direction) {
     const next = paneSections[paneIndex + direction];
     if (!next) return;
-    setActiveHeadingId(next.id);
-    setActiveSectionId(next.id);
     setPaneSectionId(next.id);
-    document.getElementById(next.id)?.scrollIntoView({ block: "start", behavior: "auto" });
   }
 
   function startCreate(mode) {
@@ -724,16 +582,12 @@ export default function App() {
           <span>{outlineItems.length}</span>
         </div>
         {outlineItems.length > 0 ? (
-          <nav ref={outlineNavigationRef} className="outline-navigation" aria-label="Sections in the current note">
+          <nav className="outline-navigation" aria-label="Sections in the current note">
             <ol>
               {outlineItems.map((item) => (
                 <li
                   className={`outline-level-${item.level}${item.rating ? ` outline-rating-${item.rating}` : ""}${item.id === activeHeadingId ? " is-current" : ""}`}
                   key={item.id}
-                  ref={(node) => {
-                    if (node) outlineItemRefs.current.set(item.id, node);
-                    else outlineItemRefs.current.delete(item.id);
-                  }}
                 >
                   <a
                     href={`#${encodeURIComponent(item.id)}`}
@@ -755,9 +609,7 @@ export default function App() {
 
       <main className="reader-main" onClick={followMarkdownLink}>
         <div className="reader-topline">
-          <button type="button" className="topline-back" onClick={() => selectDocument("")}>The shelf</button>
-          <span className="crumb-separator" aria-hidden="true">/</span>
-          <span className="current-location">{activePath ? activePath : "Local Markdown reader"}</span>
+          <span className="current-location">{activePath || "docs/"}</span>
           <button
             type="button"
             className="files-panel-toggle"
@@ -778,6 +630,16 @@ export default function App() {
           <section className="reader-message reader-error" role="alert">The Markdown index is unavailable. Restart the dev server or rebuild the reader.</section>
         ) : !files.length ? (
           <EmptyShelf hasFolders={folders.length > 0} />
+        ) : isPdfPath(activePath) ? (
+          <section className="reading-column standalone-pdf-reader">
+            <Suspense fallback={<section className="reader-message" role="status">Preparing the PDF reader…</section>}>
+              <PdfReader
+                src={`/content/${encodedPath(activePath)}`}
+                fileName={activePath.split("/").at(-1)}
+                fileKey={activePath}
+              />
+            </Suspense>
+          </section>
         ) : documentError ? (
           <section className="reader-message reader-error" role="alert">{documentError}</section>
         ) : loading ? (
@@ -787,7 +649,6 @@ export default function App() {
             className={`reading-column${sections.length ? " has-summaries" : ""}`}
             data-study-view={printMode ? "learn" : studyView}
           >
-            <div className="note-file-path">{activePath}</div>
             {renderedNote?.parsed.mode === "v2" && renderedNote.parsed.warnings.length > 0 && (
               <aside className="monolithic-warnings" role="status" aria-label="Monolithic note warnings">
                 <strong>Monolithic note warnings</strong>
@@ -829,7 +690,6 @@ export default function App() {
             />
             {sections.length > 0 && (
               <aside
-                ref={sectionPaneRef}
                 className="study-pane"
                 aria-label="Section study pane"
               >
@@ -870,7 +730,7 @@ export default function App() {
           <button type="button" aria-label="Close Files panel" onClick={() => setFilesPanelOpen(false)}>Close</button>
         </div>
         <div className="shelf-heading">
-          <h2>Study shelf</h2>
+          <h2>docs/</h2>
           <span>{files.length}</span>
         </div>
         <div className="authoring-actions" aria-label="Create content">

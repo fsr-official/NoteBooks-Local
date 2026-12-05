@@ -1,11 +1,16 @@
+import { createElement } from "react";
+import { createRoot } from "react-dom/client";
+
 let mermaidModule;
 let tikzPromise;
 let desmosPromise;
+let pdfReaderModule;
 let diagramObserver;
 let diagramCleanupObserver;
 let diagramCleanupObserving = false;
 const pendingDiagrams = new Map();
 const desmosCalculators = new Map();
+const pdfReaders = new Map();
 
 function showStatus(container, message) {
   const status = container.querySelector(".diagram-status");
@@ -415,22 +420,8 @@ function queueVisibleDiagrams(root, flags) {
     .filter(([, task]) => task);
 
   if (!tasks.length) return;
-  diagramCleanupObserver ??= new MutationObserver(() => {
-    for (const node of pendingDiagrams.keys()) {
-      if (node.isConnected) continue;
-      diagramObserver?.unobserve(node);
-      pendingDiagrams.delete(node);
-    }
-    for (const [block, calculator] of desmosCalculators) {
-      if (block.isConnected) continue;
-      calculator.destroy?.();
-      desmosCalculators.delete(block);
-    }
-  });
-  if (!diagramCleanupObserving) {
-    diagramCleanupObserver.observe(document.documentElement, { childList: true, subtree: true });
-    diagramCleanupObserving = true;
-  }
+
+  observeGeneratedContentCleanup();
 
   if (typeof window === "undefined" || !("IntersectionObserver" in window)) {
     tasks.forEach(([, task]) => { void task(); });
@@ -458,9 +449,68 @@ function queueVisibleDiagrams(root, flags) {
   }
 }
 
-export async function enhanceMarkdown(root, flags = null) {
+function observeGeneratedContentCleanup() {
+  diagramCleanupObserver ??= new MutationObserver(() => {
+    for (const node of pendingDiagrams.keys()) {
+      if (node.isConnected) continue;
+      diagramObserver?.unobserve(node);
+      pendingDiagrams.delete(node);
+    }
+    for (const [container, readerRoot] of pdfReaders) {
+      if (container.isConnected) continue;
+      readerRoot.unmount();
+      pdfReaders.delete(container);
+    }
+    for (const [block, calculator] of desmosCalculators) {
+      if (block.isConnected) continue;
+      calculator.destroy?.();
+      desmosCalculators.delete(block);
+    }
+  });
+  if (!diagramCleanupObserving) {
+    diagramCleanupObserver.observe(document.documentElement, { childList: true, subtree: true });
+    diagramCleanupObserving = true;
+  }
+}
+
+async function renderPdfReaders(root, revision) {
+  const selector = ".obsidian-pdf[data-pdf-src]";
+  const containers = [...root.querySelectorAll(selector)];
+  if (root.matches?.(selector)) containers.unshift(root);
+  if (!containers.length) return;
+  observeGeneratedContentCleanup();
+
+  try {
+    pdfReaderModule ??= await import("../../components/pdf-reader.tsx");
+  } catch (error) {
+    console.error("Could not load the local PDF reader.", error);
+    for (const container of containers) {
+      container.setAttribute("role", "alert");
+      container.textContent = "The PDF reader could not be loaded.";
+    }
+    return;
+  }
+
+  for (const container of containers) {
+    if (!container.isConnected) continue;
+    let readerRoot = pdfReaders.get(container);
+    if (!readerRoot) {
+      readerRoot = createRoot(container);
+      pdfReaders.set(container, readerRoot);
+    }
+    readerRoot.render(createElement(pdfReaderModule.default, {
+      key: revision,
+      src: container.dataset.pdfSrc,
+      fileName: container.dataset.pdfFileName || "Embedded PDF",
+      fileKey: container.dataset.pdfFileKey || container.dataset.pdfSrc,
+    }));
+  }
+}
+
+export async function enhanceMarkdown(root, flags = null, revision = 0) {
   if (!root) return;
   prepareCallouts(root);
   prepareGlossaryTooltips(root);
+  void renderPdfReaders(root, revision);
   queueVisibleDiagrams(root, flags);
 }
