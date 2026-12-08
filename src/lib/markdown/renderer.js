@@ -363,7 +363,7 @@ function createParser(currentPath, documentPaths, options) {
       const height = Math.min(900, Math.max(240, Number.parseInt(settings.height, 10) || (kind === "desmos" ? 420 : 620)));
       const lock = ["none", "expressions", "sliders", "all"].includes(settings.lock) ? settings.lock : "none";
       const zoom = settings.zoom !== "false";
-      return `<div class="${kind}-block" data-lock="${lock}" data-zoom="${zoom}" data-height="${height}" style="height:${height}px"><p class="diagram-status">Preparing Desmos graph…</p><pre class="desmos-source" hidden>${escapeHtml(token.content.trim())}</pre></div>\n`;
+      return `<div class="${kind}-block" data-lock="${lock}" data-zoom="${zoom}" data-height="${height}" style="--graph-height:${height}px"><p class="diagram-status">Preparing native graph…</p><pre class="desmos-source" hidden>${escapeHtml(token.content.trim())}</pre></div>\n`;
     }
     return originalFence
       ? originalFence(tokens, index, options, env, renderer)

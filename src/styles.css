@@ -1314,8 +1314,185 @@ a {
 
 .markdown-body .desmos-block,
 .markdown-body .desmos3d-block {
-  min-height: 240px;
+  min-width: 0;
   margin: 1.6em 0;
+}
+
+.native-graph {
+  min-width: 0;
+  overflow: hidden;
+  color: #172a32;
+  background: #fbfcf9;
+}
+
+.native-graph-toolbar {
+  min-height: 36px;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 6px;
+  border: 1px solid #e1e9e7;
+  border-bottom: 0;
+  background: #fbfcfc;
+}
+
+.native-graph-toolbar button {
+  min-width: 38px;
+  min-height: 32px;
+  padding: 0 8px;
+  border: 0;
+  border-radius: 3px;
+  color: #465e64;
+  background: transparent;
+  font: 500 13px/1 ui-sans-serif, system-ui, sans-serif;
+  cursor: pointer;
+}
+
+.native-graph-toolbar button:hover {
+  color: #174e57;
+  background: #edf4f2;
+}
+
+.native-graph-toolbar button:focus-visible,
+.native-graph-canvas:focus-visible {
+  outline: 2px solid #087c87;
+  outline-offset: -2px;
+}
+
+.native-graph-stage {
+  position: relative;
+  width: 100%;
+  height: var(--graph-height, 420px);
+  min-height: 240px;
+  overflow: hidden;
+  border: 1px solid #e1e9e7;
+  background: #fbfcf9;
+}
+
+.native-graph-canvas,
+.native-graph-three {
+  width: 100%;
+  height: 100%;
+  display: block;
+  touch-action: none;
+}
+
+.native-graph-canvas {
+  cursor: grab;
+}
+
+.native-graph-canvas.is-dragging {
+  cursor: grabbing;
+}
+
+.native-graph-three {
+  position: absolute;
+  inset: 0;
+}
+
+.native-graph-three[hidden] {
+  display: none;
+}
+
+.native-graph-three canvas {
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+
+.native-graph-status {
+  position: absolute;
+  inset: auto 8px 8px;
+  max-height: 38%;
+  overflow: auto;
+  padding: 8px 10px;
+  border-left: 3px solid #a93c35;
+  color: #712b27;
+  background: rgb(255 249 247 / 96%);
+  font: 12px/1.45 ui-monospace, SFMono-Regular, Consolas, monospace;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.native-graph-status[data-severity="warning"] {
+  border-left-color: #b58424;
+  color: #674d18;
+  background: rgb(255 252 241 / 96%);
+}
+
+.native-graph-status[hidden] {
+  display: none;
+}
+
+.native-graph-content {
+  display: grid;
+  gap: 8px;
+  padding: 8px 0 0;
+}
+
+.native-graph-notes {
+  padding: 8px 10px;
+  border-left: 3px solid #087c87;
+  background: #f0f6f5;
+}
+
+.native-graph-notes p {
+  margin: 0.25em 0;
+}
+
+.native-graph-table {
+  max-width: 100%;
+  overflow: auto;
+}
+
+.native-graph-table h3 {
+  margin: 0 0 4px;
+  font-size: 0.9em;
+}
+
+.native-graph-table table {
+  border-collapse: collapse;
+  font-size: 0.82em;
+}
+
+.native-graph-table th,
+.native-graph-table td {
+  padding: 3px 6px;
+  border-bottom: 1px solid #e2e9e8;
+  text-align: right;
+  white-space: nowrap;
+}
+
+.native-graph-table th {
+  border-bottom: 2px solid #087c87;
+}
+
+.native-graph-table .is-hidden-column {
+  opacity: 0.45;
+}
+
+.native-graph-sliders {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
+  gap: 6px 12px;
+}
+
+.native-graph-slider {
+  display: grid;
+  grid-template-columns: auto minmax(60px, 1fr) 48px;
+  align-items: center;
+  gap: 7px;
+  font-size: 0.82em;
+}
+
+.native-graph-slider input {
+  min-width: 0;
+  accent-color: #087c87;
+}
+
+.native-graph-slider output {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
 }
 
 .markdown-body .katex-display {

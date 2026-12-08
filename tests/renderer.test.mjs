@@ -55,8 +55,9 @@ z=x^2+y^2
   assert.match(html, /class="hljs"/);
   assert.match(html, /class="obsidian-mermaid"/);
   assert.match(html, /class="tikz-wrapper"/);
-  assert.match(html, /class="desmos-block"/);
-  assert.match(html, /class="desmos3d-block"/);
+  assert.match(html, /class="desmos-block"[^>]*style="--graph-height:420px"/);
+  assert.match(html, /class="desmos3d-block"[^>]*style="--graph-height:620px"/);
+  assert.match(html, /Preparing native graph/);
   assert.match(html, /<mark>important<\/mark>/);
 });
 

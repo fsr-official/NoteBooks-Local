@@ -196,6 +196,9 @@ importers:
       mermaid:
         specifier: ^11.12.0
         version: 11.17.2
+      notebooks-graphing-calculator:
+        specifier: link:../NoteBooks-Calculator
+        version: link:../NoteBooks-Calculator
       pdfjs-dist:
         specifier: 4.10.38
         version: 4.10.38

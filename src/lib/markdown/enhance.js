@@ -3,13 +3,13 @@ import { createRoot } from "react-dom/client";
 
 let mermaidModule;
 let tikzPromise;
-let desmosPromise;
+let nativeGraphModulePromise;
 let pdfReaderModule;
 let diagramObserver;
 let diagramCleanupObserver;
 let diagramCleanupObserving = false;
 const pendingDiagrams = new Map();
-const desmosCalculators = new Map();
+const nativeGraphInstances = new Map();
 const pdfReaders = new Map();
 
 function showStatus(container, message) {
@@ -212,137 +212,33 @@ export function parseDesmosExpressions(source) {
   }).filter(Boolean);
 }
 
-function loadDesmos() {
-  if (desmosPromise) return desmosPromise;
-  const apiKey = import.meta.env.DESMOS_API_KEY;
-  if (!apiKey) return Promise.reject(new Error("Desmos API key is not configured"));
-  desmosPromise = new Promise((resolve, reject) => {
-    if (window.Desmos) {
-      resolve(window.Desmos);
-      return;
-    }
-    const script = document.createElement("script");
-    script.src = `https://www.desmos.com/api/v1.11/calculator.js?apiKey=${encodeURIComponent(apiKey)}`;
-    script.async = true;
-    script.onload = () => resolve(window.Desmos);
-    script.onerror = () => reject(new Error("Desmos API could not be loaded"));
-    document.head.append(script);
-  });
-  return desmosPromise;
-}
-
-async function renderDesmos(root, selector, apiName, selected = null) {
+async function renderNativeDesmos(root, selector, mode, selected = null) {
   const blocks = selected ?? [...root.querySelectorAll(`${selector}:not([data-rendered])`)];
   if (!blocks.length) return;
   try {
-    const api = await loadDesmos();
+    nativeGraphModulePromise ??= import("notebooks-graphing-calculator/embed");
+    const { mountNativeGraph } = await nativeGraphModulePromise;
     for (const block of blocks) {
-      const is3d = apiName === "Calculator3D";
-      const calculatorFactory = api?.[apiName];
+      if (!block.isConnected) continue;
       const source = block.querySelector(".desmos-source")?.textContent ?? "";
-      const usesDsl = source.split(/\r?\n/).some((line) => /^\s*(?:[@%]|\/\/)/.test(line));
-      let result = null;
-      let formatDiagnostic;
-      if (usesDsl) {
-        const [compiler, diagnostics] = await Promise.all([
-          is3d ? import("../desmos-3d.js") : import("../desmos-2d.js"),
-          import("../desmos-source.js"),
-        ]);
-        result = (is3d ? compiler.compileDesmos3D : compiler.compileDesmos2D)(source);
-        formatDiagnostic = diagnostics.formatDesmosDiagnostic;
-      }
-      if (result && !result.ok) {
-        showStatus(block, result.diagnostics
-          .map((diagnostic) => formatDiagnostic(source, diagnostic))
-          .join("\n\n"));
-        block.dataset.rendered = "error";
-        continue;
-      }
-      if (typeof calculatorFactory !== "function") {
-        showStatus(block, is3d
-          ? "3D graphs are not enabled for this Desmos API key."
-          : "Desmos graphing is unavailable.");
-        block.dataset.rendered = "error";
-        continue;
-      }
-      let calculator;
-      try {
-        const lock = block.dataset.lock || "none";
-        const options = {
-          invertedColors: false,
-          settingsMenu: false,
-          zoomButtons: block.dataset.zoom !== "false",
-          lockViewport: lock === "all",
-          expressions: true,
-          keypad: lock === "none",
-          ...(result?.output.options ?? {}),
-          zoomButtons: block.dataset.zoom !== "false",
-          lockViewport: lock === "all",
-          keypad: lock === "none",
-        };
-        calculator = calculatorFactory(block, options);
-        const expressions = result?.output.expressions
-          ?? parseDesmosExpressions(source);
-        const lockedExpressions = expressions.map((expression) => ({ ...expression }));
-        for (const expression of lockedExpressions) {
-          const slider = expression.latex && /^[a-zA-Z_0-9]+\s*=\s*[0-9]/.test(expression.latex);
-          if (lock === "expressions" && !slider) expression.secret = true;
-          if (lock === "sliders" && !slider) expression.secret = true;
-          if (lock === "sliders" && slider) expression.readonly = true;
-          if (lock === "all") expression.secret = true;
-        }
-
-        const setExpressions = calculator.setExpressions;
-        const setExpression = calculator.setExpression;
-        const updateSettings = calculator.updateSettings;
-        const setMathBounds = calculator.setMathBounds;
-        const setCamera = calculator.setCamera;
-        const capabilities = [
-          ...(typeof setExpressions !== "function" && typeof setExpression !== "function"
-            ? ["This API build does not expose setExpressions() or setExpression()."]
-            : []),
-          ...(result?.output.settings && typeof updateSettings !== "function" ? ["This graph requires updateSettings(), which this API build does not expose."] : []),
-          ...(result?.output.bounds && typeof setMathBounds !== "function" ? ["This graph requires setMathBounds(), which this API build does not expose."] : []),
-          ...(is3d && result?.output.camera && typeof setCamera !== "function" ? ["This graph requires setCamera(), which this API build does not expose."] : []),
-        ];
-        if (is3d && result?.output.zDragIds.length) {
-          const dragModes = api.DragModes;
-          if (!dragModes || !["Z", "XZ", "YZ", "XYZ"].every((key) => key in dragModes)) {
-            capabilities.push(`3D drag modes are unavailable for: ${result.output.zDragIds.join(", ")}.`);
-          }
-        }
-        if (capabilities.length) {
-          calculator.destroy?.();
-          showStatus(block, capabilities.join("\n"));
-          block.dataset.rendered = "error";
-          continue;
-        }
-
-        if (result?.output.settings) updateSettings.call(calculator, result.output.settings);
-        if (typeof setExpressions === "function") setExpressions.call(calculator, lockedExpressions);
-        else lockedExpressions.forEach((expression) => setExpression.call(calculator, expression));
-        if (result?.output.bounds) setMathBounds.call(calculator, result.output.bounds);
-        if (is3d && result?.output.camera) setCamera.call(calculator, result.output.camera);
-        desmosCalculators.set(block, calculator);
+      if (!source.trim()) {
+        showStatus(block, "This graph block has no expressions.");
         block.dataset.rendered = "true";
-        block.querySelector(".diagram-status")?.remove();
-      } catch (error) {
-        calculator?.destroy?.();
-        desmosCalculators.get(block)?.destroy?.();
-        desmosCalculators.delete(block);
-        block.dataset.rendered = "error";
-        showStatus(block, `This Desmos graph could not be initialized.\n${error instanceof Error ? error.message : String(error)}`);
+        continue;
       }
+      const destroy = mountNativeGraph(block, source, mode);
+      nativeGraphInstances.set(block, destroy);
+      block.dataset.rendered = "true";
     }
   } catch (error) {
-    const message = error.message === "Desmos API key is not configured"
-      ? "Set DESMOS_API_KEY in .env.local to use Desmos graphs."
-      : error.message === "Desmos API could not be loaded"
-        ? "Desmos could not be reached. Check the network connection."
-        : `The Desmos renderer could not be loaded.\n${error instanceof Error ? error.message : String(error)}`;
+    nativeGraphModulePromise = undefined;
     blocks.forEach((block) => {
       block.dataset.rendered = "error";
-      showStatus(block, message);
+      block.dataset.renderState = "error";
+      showStatus(
+        block,
+        `The native graph renderer could not be loaded.\n${error instanceof Error ? error.message : String(error)}`,
+      );
     });
   }
 }
@@ -404,8 +300,8 @@ function diagramTask(node, flags) {
     return () => renderTikz(node, [node]);
   }
   if (!flags || flags.desmos) {
-    if (node.matches(".desmos-block")) return () => renderDesmos(node, ".desmos-block", "GraphingCalculator", [node]);
-    if (node.matches(".desmos3d-block")) return () => renderDesmos(node, ".desmos3d-block", "Calculator3D", [node]);
+    if (node.matches(".desmos-block")) return () => renderNativeDesmos(node, ".desmos-block", "2d", [node]);
+    if (node.matches(".desmos3d-block")) return () => renderNativeDesmos(node, ".desmos3d-block", "3d", [node]);
   }
   return null;
 }
@@ -461,10 +357,10 @@ function observeGeneratedContentCleanup() {
       readerRoot.unmount();
       pdfReaders.delete(container);
     }
-    for (const [block, calculator] of desmosCalculators) {
+    for (const [block, destroy] of nativeGraphInstances) {
       if (block.isConnected) continue;
-      calculator.destroy?.();
-      desmosCalculators.delete(block);
+      destroy();
+      nativeGraphInstances.delete(block);
     }
   });
   if (!diagramCleanupObserving) {

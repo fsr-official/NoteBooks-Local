@@ -5,7 +5,7 @@ import test from "node:test";
 import { renderMonolithicNote } from "../src/lib/monolithic-notes/render.js";
 
 const physicsChapterPath = fileURLToPath(new URL(
-  "../docs/Science/Physics/PHYSICS05-WORK_ENERGY_AND_POWER-NOTES.md",
+  "../docs/NCERT-Science/AI-NOTES/PHYSICS/PHYSICS05-WORK_ENERGY_AND_POWER-NOTES.md",
   import.meta.url,
 ));
 

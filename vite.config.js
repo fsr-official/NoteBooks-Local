@@ -1,21 +1,19 @@
-import { defineConfig, loadEnv } from "vite";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+import { defineConfig } from "vite";
 import react from "@vitejs/plugin-react";
 import { docsApiPlugin } from "./scripts/docs-api-plugin.mjs";
 
-export default defineConfig(({ mode }) => {
-  const { DESMOS_API_KEY = "" } = loadEnv(mode, process.cwd(), "DESMOS_API_KEY");
+const localRoot = path.dirname(fileURLToPath(import.meta.url));
+const graphingCalculatorRoot = path.resolve(localRoot, "../NoteBooks-Calculator");
 
-  return {
-    plugins: [react(), docsApiPlugin()],
-    envPrefix: [],
-    define: {
-      "import.meta.env.DESMOS_API_KEY": JSON.stringify(DESMOS_API_KEY),
-    },
-    server: {
-      host: "127.0.0.1",
-    },
-    preview: {
-      host: "127.0.0.1",
-    },
-  };
+export default defineConfig({
+  plugins: [react(), docsApiPlugin()],
+  server: {
+    host: "127.0.0.1",
+    fs: { allow: [localRoot, graphingCalculatorRoot] },
+  },
+  preview: {
+    host: "127.0.0.1",
+  },
 });

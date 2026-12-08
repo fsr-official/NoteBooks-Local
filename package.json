@@ -5,13 +5,14 @@
   "packageManager": "pnpm@12.18.0",
   "type": "module",
   "scripts": {
-    "predev": "node scripts/sync-docs.mjs && node scripts/sync-pdf-assets.mjs",
+    "predev": "node scripts/sync-docs.mjs && node scripts/sync-pdf-assets.mjs && pnpm --dir ../NoteBooks-Calculator run build:wasm",
     "dev": "vite --host 127.0.0.1",
     "dev:lan": "vite --host 0.0.0.0",
-    "prebuild": "node scripts/sync-docs.mjs && node scripts/sync-pdf-assets.mjs",
+    "prebuild": "node scripts/sync-docs.mjs && node scripts/sync-pdf-assets.mjs && pnpm --dir ../NoteBooks-Calculator run build:wasm",
     "build": "vite build",
     "preview": "vite preview --host 127.0.0.1",
-    "test": "node --test tests/*.test.mjs"
+    "test": "node --test tests/*.test.mjs",
+    "audit:graphs": "node scripts/audit-native-graphs.mjs"
   },
   "dependencies": {
     "@vitejs/plugin-react": "^5.0.4",
@@ -24,6 +25,7 @@
     "markdown-it-task-lists": "^2.1.1",
     "markdown-it-texmath": "^1.0.0",
     "mermaid": "^11.12.0",
+    "notebooks-graphing-calculator": "link:../NoteBooks-Calculator",
     "pdfjs-dist": "4.10.38",
     "react": "^19.2.0",
     "react-dom": "^19.2.0",
