@@ -1,5 +1,14 @@
 import { createElement } from "react";
 import { createRoot } from "react-dom/client";
+import {
+  attachGraphActions,
+  graphSpecStorageKey,
+  graphThemeFor,
+  readStoredGraphSpec,
+  removeStoredGraphSpec,
+  safeStorage,
+  writeStoredGraphSpec,
+} from "./graph-blocks.js";
 
 let mermaidModule;
 let tikzPromise;
@@ -10,6 +19,7 @@ let diagramCleanupObserver;
 let diagramCleanupObserving = false;
 const pendingDiagrams = new Map();
 const nativeGraphInstances = new Map();
+const nativeGraphChangeStops = new Map();
 const pdfReaders = new Map();
 
 function showStatus(container, message) {
@@ -217,7 +227,7 @@ async function renderNativeDesmos(root, selector, mode, selected = null) {
   if (!blocks.length) return;
   try {
     nativeGraphModulePromise ??= import("notebooks-graphing-calculator/embed");
-    const { mountNativeGraph } = await nativeGraphModulePromise;
+    const { mountCalculator } = await nativeGraphModulePromise;
     for (const block of blocks) {
       if (!block.isConnected) continue;
       const source = block.querySelector(".desmos-source")?.textContent ?? "";
@@ -226,9 +236,32 @@ async function renderNativeDesmos(root, selector, mode, selected = null) {
         block.dataset.rendered = "true";
         continue;
       }
-      const destroy = mountNativeGraph(block, source, mode);
-      nativeGraphInstances.set(block, destroy);
+      const theme = graphThemeFor(block);
+      const controller = mountCalculator(block, {
+        source,
+        mode,
+        theme,
+        interfaceTheme: "dark",
+      });
+      nativeGraphInstances.set(block, controller);
       block.dataset.rendered = "true";
+
+      const storage = safeStorage();
+      const storageKey = graphSpecStorageKey(block.dataset.notePath, mode, source);
+      const initialSpec = controller.getGraphSpec();
+      const saved = readStoredGraphSpec(storage, storageKey);
+      if (saved) {
+        try {
+          controller.applyGraphSpec(saved);
+        } catch {
+          removeStoredGraphSpec(storage, storageKey);
+        }
+      }
+      const stop = controller.onGraphChange((spec) => {
+        writeStoredGraphSpec(storage, storageKey, spec);
+      });
+      nativeGraphChangeStops.set(block, stop);
+      attachGraphActions(block, controller, { initialSpec, storage, storageKey });
     }
   } catch (error) {
     nativeGraphModulePromise = undefined;
@@ -357,9 +390,11 @@ function observeGeneratedContentCleanup() {
       readerRoot.unmount();
       pdfReaders.delete(container);
     }
-    for (const [block, destroy] of nativeGraphInstances) {
+    for (const [block, controller] of nativeGraphInstances) {
       if (block.isConnected) continue;
-      destroy();
+      nativeGraphChangeStops.get(block)?.();
+      nativeGraphChangeStops.delete(block);
+      controller.destroy();
       nativeGraphInstances.delete(block);
     }
   });

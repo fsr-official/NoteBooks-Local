@@ -1321,41 +1321,43 @@ a {
 .native-graph {
   min-width: 0;
   overflow: hidden;
-  color: #172a32;
-  background: #fbfcf9;
+  color: var(--ink);
+  background: var(--paper-deep);
+  border: 1px solid var(--rule);
+  border-radius: 6px;
 }
 
 .native-graph-toolbar {
-  min-height: 36px;
+  min-height: 34px;
   display: flex;
   align-items: center;
   gap: 4px;
   padding: 2px 6px;
-  border: 1px solid #e1e9e7;
-  border-bottom: 0;
-  background: #fbfcfc;
+  border-bottom: 1px solid var(--rule);
+  background: rgb(255 255 255 / 3%);
 }
 
 .native-graph-toolbar button {
-  min-width: 38px;
-  min-height: 32px;
+  min-width: 34px;
+  min-height: 30px;
   padding: 0 8px;
   border: 0;
   border-radius: 3px;
-  color: #465e64;
+  color: var(--steel);
   background: transparent;
   font: 500 13px/1 ui-sans-serif, system-ui, sans-serif;
   cursor: pointer;
 }
 
 .native-graph-toolbar button:hover {
-  color: #174e57;
-  background: #edf4f2;
+  color: var(--ink);
+  background: rgb(58 169 182 / 18%);
 }
 
 .native-graph-toolbar button:focus-visible,
-.native-graph-canvas:focus-visible {
-  outline: 2px solid #087c87;
+.native-graph-canvas:focus-visible,
+.native-graph-actions button:focus-visible {
+  outline: 2px solid #3aa9b6;
   outline-offset: -2px;
 }
 
@@ -1365,8 +1367,7 @@ a {
   height: var(--graph-height, 420px);
   min-height: 240px;
   overflow: hidden;
-  border: 1px solid #e1e9e7;
-  background: #fbfcf9;
+  background: var(--paper-deep);
 }
 
 .native-graph-canvas,
@@ -1406,18 +1407,18 @@ a {
   max-height: 38%;
   overflow: auto;
   padding: 8px 10px;
-  border-left: 3px solid #a93c35;
-  color: #712b27;
-  background: rgb(255 249 247 / 96%);
+  border-left: 3px solid #d97066;
+  color: #ffd8d3;
+  background: rgb(58 22 20 / 94%);
   font: 12px/1.45 ui-monospace, SFMono-Regular, Consolas, monospace;
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
 
 .native-graph-status[data-severity="warning"] {
-  border-left-color: #b58424;
-  color: #674d18;
-  background: rgb(255 252 241 / 96%);
+  border-left-color: #d9b45e;
+  color: #f6e7bf;
+  background: rgb(56 43 14 / 94%);
 }
 
 .native-graph-status[hidden] {
@@ -1432,8 +1433,8 @@ a {
 
 .native-graph-notes {
   padding: 8px 10px;
-  border-left: 3px solid #087c87;
-  background: #f0f6f5;
+  border-left: 3px solid #3aa9b6;
+  background: rgb(58 169 182 / 12%);
 }
 
 .native-graph-notes p {
@@ -1458,13 +1459,13 @@ a {
 .native-graph-table th,
 .native-graph-table td {
   padding: 3px 6px;
-  border-bottom: 1px solid #e2e9e8;
+  border-bottom: 1px solid var(--rule);
   text-align: right;
   white-space: nowrap;
 }
 
 .native-graph-table th {
-  border-bottom: 2px solid #087c87;
+  border-bottom: 2px solid #3aa9b6;
 }
 
 .native-graph-table .is-hidden-column {
@@ -1475,6 +1476,7 @@ a {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
   gap: 6px 12px;
+  padding: 8px 10px 0;
 }
 
 .native-graph-slider {
@@ -1487,12 +1489,44 @@ a {
 
 .native-graph-slider input {
   min-width: 0;
-  accent-color: #087c87;
+  accent-color: #3aa9b6;
 }
 
 .native-graph-slider output {
   text-align: right;
   font-variant-numeric: tabular-nums;
+}
+
+.native-graph-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding: 6px 8px;
+  border-top: 1px solid var(--rule);
+  background: rgb(255 255 255 / 3%);
+}
+
+.native-graph-actions button {
+  min-height: 26px;
+  padding: 0 9px;
+  border: 1px solid var(--rule);
+  border-radius: 999px;
+  color: var(--ink-muted);
+  background: transparent;
+  font: 500 11px/1 ui-sans-serif, system-ui, sans-serif;
+  cursor: pointer;
+}
+
+.native-graph-actions button:hover {
+  color: var(--ink);
+  border-color: #3aa9b6;
+  background: rgb(58 169 182 / 16%);
+}
+
+.native-graph-action-status {
+  color: var(--ink-muted);
+  font-size: 11px;
 }
 
 .markdown-body .katex-display {
