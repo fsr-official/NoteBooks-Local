@@ -230,6 +230,7 @@ async function renderNativeDesmos(root, selector, mode, selected = null) {
     const { mountCalculator } = await nativeGraphModulePromise;
     for (const block of blocks) {
       if (!block.isConnected) continue;
+      const blockType = block.dataset.blockType;
       const source = block.querySelector(".desmos-source")?.textContent ?? "";
       if (!source.trim()) {
         showStatus(block, "This graph block has no expressions.");
@@ -237,9 +238,16 @@ async function renderNativeDesmos(root, selector, mode, selected = null) {
         continue;
       }
       const theme = graphThemeFor(block);
+      // Map block type to embed mode
+      let embedMode = mode;
+      if (blockType === "graph-2d") embedMode = "2d";
+      else if (blockType === "graph-3d") embedMode = "3d";
+      else if (blockType === "scientific") embedMode = "scientific";
+      else if (blockType === "dsl") embedMode = "dsl";
+      else if (blockType === "data") embedMode = "data";
       const controller = mountCalculator(block, {
         source,
-        mode,
+        mode: embedMode,
         theme,
         interfaceTheme: "dark",
       });

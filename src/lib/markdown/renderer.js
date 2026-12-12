@@ -366,6 +366,9 @@ function createParser(currentPath, documentPaths, options) {
       const theme = ["paper", "night", "monochrome"].includes(settings.theme) ? settings.theme : "night";
       return `<div class="${kind}-block" data-lock="${lock}" data-zoom="${zoom}" data-height="${height}" data-graph-theme="${theme}" data-note-path="${escapeHtml(currentPath || "")}" style="--graph-height:${height}px"><p class="diagram-status">Preparing native graph…</p><pre class="desmos-source" hidden>${escapeHtml(token.content.trim())}</pre></div>\n`;
     }
+    if (kind === "graph-2d" || kind === "graph-3d" || kind === "scientific" || kind === "dsl" || kind === "data") {
+      return `<div class="${kind}-block" data-block-type="${kind}" data-note-path="${escapeHtml(currentPath || "")}" style="--graph-height:420px"><p class="diagram-status">Native graph block (‘${kind}’). Use the standalone calculator to view.</p><pre class="desmos-source" hidden>${escapeHtml(token.content.trim())}</pre></div>\n`;
+    }
     return originalFence
       ? originalFence(tokens, index, options, env, renderer)
       : renderer.renderToken(tokens, index, options);
