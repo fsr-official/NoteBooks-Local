@@ -17,6 +17,7 @@ let pdfReaderModule;
 let diagramObserver;
 let diagramCleanupObserver;
 let diagramCleanupObserving = false;
+let rdkitModule;
 const pendingDiagrams = new Map();
 const nativeGraphInstances = new Map();
 const nativeGraphChangeStops = new Map();
@@ -344,11 +345,14 @@ function diagramTask(node, flags) {
     if (node.matches(".desmos-block")) return () => renderNativeDesmos(node, ".desmos-block", "2d", [node]);
     if (node.matches(".desmos3d-block")) return () => renderNativeDesmos(node, ".desmos3d-block", "3d", [node]);
   }
+  if (!flags || flags.chemistry) {
+    if (node.matches(".smiles")) return () => renderSmiles(node);
+  }
   return null;
 }
 
 function queueVisibleDiagrams(root, flags) {
-  const selectors = [".obsidian-mermaid", ".tikz-wrapper", ".desmos-block", ".desmos3d-block"];
+  const selectors = [".obsidian-mermaid", ".tikz-wrapper", ".desmos-block", ".desmos3d-block", ".smiles"];
   const nodes = selectors.flatMap((selector) => [...root.querySelectorAll(selector)]);
   if (root.matches?.(selectors.join(","))) nodes.unshift(root);
   const tasks = nodes
