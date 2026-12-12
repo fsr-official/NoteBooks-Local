@@ -17,7 +17,7 @@ let pdfReaderModule;
 let diagramObserver;
 let diagramCleanupObserver;
 let diagramCleanupObserving = false;
-let rdkitModule;
+let rdkitPromise;
 const pendingDiagrams = new Map();
 const nativeGraphInstances = new Map();
 const nativeGraphChangeStops = new Map();
@@ -50,6 +50,25 @@ async function renderMermaid(root, selected = null) {
       diagram.textContent = "Mermaid could not be loaded.";
     });
   }
+}
+
+function loadRDKit() {
+  if (rdkitPromise) return rdkitPromise;
+  rdkitPromise = new Promise((resolve, reject) => {
+    const script = document.createElement("script");
+    script.src = "/vendor/rdkit/RDKit_minimal.js";
+    script.async = true;
+    script.onload = () => {
+      if (typeof window?.initRDKitModule !== "function") {
+        reject(new Error("RDKit runtime did not register initRDKitModule"));
+        return;
+      }
+      window.initRDKitModule().then(resolve, reject);
+    };
+    script.onerror = () => reject(new Error("RDKit runtime failed to load"));
+    document.head.append(script);
+  });
+  return rdkitPromise;
 }
 
 function loadTikz() {
@@ -456,4 +475,29 @@ export async function enhanceMarkdown(root, flags = null, revision = 0) {
   prepareGlossaryTooltips(root);
   void renderPdfReaders(root, revision);
   queueVisibleDiagrams(root, flags);
+}
+
+async function renderSmiles(root) {
+  const nodes = root.querySelectorAll('.smiles:not([data-rendered])');
+  if (!nodes.length) return;
+  try {
+    const RDKit = await loadRDKit();
+    for (const el of nodes) {
+      const smiles = el.dataset.smiles;
+      const mol = RDKit.get_mol(smiles);
+      if (!mol) {
+        el.textContent = 'Invalid SMILES: ' + smiles;
+        el.dataset.rendered = "true";
+        continue;
+      }
+      el.innerHTML = mol.get_svg(300, 220);
+      mol.delete();
+      el.dataset.rendered = "true";
+    }
+  } catch (error) {
+    for (const el of nodes) {
+      el.textContent = 'RDKit.js could not be loaded.';
+      el.dataset.rendered = "true";
+    }
+  }
 }
