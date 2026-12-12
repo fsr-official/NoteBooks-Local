@@ -358,6 +358,9 @@ function createParser(currentPath, documentPaths, options) {
     if (kind === "tikz" && featureEnabled(flags, "tikz")) {
       return `<div class="tikz-wrapper"><p class="diagram-status">Preparing TikZ figure…</p><pre class="tikz-source" hidden>${escapeHtml(token.content.trim())}</pre></div>\n`;
     }
+    if (kind === "smiles" && featureEnabled(flags, "chemistry")) {
+      return `<div class="smiles" data-smiles="${escapeHtml(token.content.trim())}"></div>\n`;
+    }
     if ((kind === "desmos" || kind === "desmos3d") && featureEnabled(flags, "desmos")) {
       const settings = Object.fromEntries(optionsText.map((item) => item.split("=", 2)).filter((item) => item.length === 2));
       const height = Math.min(900, Math.max(240, Number.parseInt(settings.height, 10) || (kind === "desmos" ? 420 : 620)));

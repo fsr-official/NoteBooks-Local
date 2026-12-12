@@ -156,7 +156,7 @@ function lineEnding(raw) {
   return raw.match(/(?:\r\n|\n|\r)$/)?.[0] ?? "";
 }
 function forbiddenFenceOpening(value) {
-  return value.match(/^\s{0,3}(`{3,}|~{3,})\s*(mermaid|tikz|desmos(?:3d)?)\b.*$/i);
+  return value.match(/^\s{0,3}(`{3,}|~{3,})\s*(mermaid|tikz|desmos(?:3d)?|graph-2d|graph-3d|scientific|dsl|data|smiles)\b.*$/i);
 }
 function isFenceClosing(value, marker) {
   const character = marker[0] === "`" ? "`" : "~";
@@ -262,6 +262,8 @@ function diagramFeatures(lines) {
     if (language === "mermaid") found.add("mermaid");
     if (language === "tikz") found.add("tikz");
     if (language === "desmos" || language === "desmos3d") found.add("desmos");
+    if (language === "graph-2d" || language === "graph-3d" || language === "scientific" || language === "dsl" || language === "data") found.add("calculator-block");
+    if (language === "smiles") found.add("chemistry");
   }
   return found;
 }
@@ -283,6 +285,8 @@ function firstFeatureLine(lines, feature) {
     if (feature === "mermaid" && language === "mermaid") return line.line;
     if (feature === "tikz" && language === "tikz") return line.line;
     if (feature === "desmos" && (language === "desmos" || language === "desmos3d")) return line.line;
+    if (feature === "calculator-block" && (language === "graph-2d" || language === "graph-3d" || language === "scientific" || language === "dsl" || language === "data")) return line.line;
+    if (feature === "chemistry" && language === "smiles") return line.line;
   }
   return null;
 }
