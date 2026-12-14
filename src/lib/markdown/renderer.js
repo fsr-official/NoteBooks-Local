@@ -9,7 +9,7 @@ import taskLists from "markdown-it-task-lists";
 import texmath from "markdown-it-texmath";
 import katex from "katex";
 import hljs from "highlight.js/lib/common";
-import { headingPresentation } from "../monolithic-notes/parser.js";
+import { headingPresentation } from "@notebooks/monolithic-notes-parser";
 
 const calloutTypes = {
   abstract: "note", attention: "warning", bug: "warning", caution: "warning", cite: "note",

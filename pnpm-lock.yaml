@@ -166,6 +166,9 @@ importers:
 
   .:
     dependencies:
+      '@notebooks/monolithic-notes-parser':
+        specifier: file:./packages/monolithic-notes-parser
+        version: file:packages/monolithic-notes-parser
       '@vitejs/plugin-react':
         specifier: ^5.0.4
         version: 5.2.0(vite@7.3.8)
@@ -564,6 +567,10 @@ packages:
   '@napi-rs/canvas@0.1.100':
     resolution: {integrity: sha512-xglYA6q3XO5P3BNJYxVZ1IV7DLVjp1Py6nwag88YntrS+3vKHyYcMqXVS4ZztJmwz2uGvz1FWhI/4LgbR5uQDA==}
     engines: {node: '>= 10'}
+
+  '@notebooks/monolithic-notes-parser@file:packages/monolithic-notes-parser':
+    resolution: {directory: packages/monolithic-notes-parser, type: directory}
+    engines: {node: '>=20.9.0'}
 
   '@rolldown/pluginutils@1.0.0-rc.3':
     resolution: {integrity: sha512-eybk3TjzzzV97Dlj5c+XrBFW57eTNhzod66y9HrBlzJ6NsCrWCp/2kaPS3K9wJmurBC0Tdw4yPjXKZqlznim3Q==}
@@ -1619,6 +1626,8 @@ snapshots:
       '@napi-rs/canvas-win32-arm64-msvc': 0.1.100
       '@napi-rs/canvas-win32-x64-msvc': 0.1.100
     optional: true
+
+  '@notebooks/monolithic-notes-parser@file:packages/monolithic-notes-parser': {}
 
   '@rolldown/pluginutils@1.0.0-rc.3': {}
 

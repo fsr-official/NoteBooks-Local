@@ -3,7 +3,7 @@
 import { readdir, readFile } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { parseMonolithicNote } from "../src/lib/monolithic-notes/parser.js";
+import { parseMonolithicNote } from "@notebooks/monolithic-notes-parser";
 
 const scriptDirectory = path.dirname(fileURLToPath(import.meta.url));
 const defaultNotesRoot = path.resolve(

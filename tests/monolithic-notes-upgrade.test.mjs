@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { headingPresentation } from "../src/lib/monolithic-notes/parser.js";
+import { headingPresentation } from "@notebooks/monolithic-notes-parser";
 import { renderMonolithicNote } from "../src/lib/monolithic-notes/render.js";
 
 test("renders bare subscripts and superscripts, table math, Mermaid, and heading ratings", () => {

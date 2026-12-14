@@ -15,6 +15,7 @@
     "audit:graphs": "node scripts/audit-native-graphs.mjs"
   },
   "dependencies": {
+    "@notebooks/monolithic-notes-parser": "file:./packages/monolithic-notes-parser",
     "@vitejs/plugin-react": "^5.0.4",
     "highlight.js": "^11.11.1",
     "katex": "^0.16.22",

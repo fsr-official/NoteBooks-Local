@@ -1,4 +1,12 @@
+// Shared monolithic-notes parser (v1.0.0).
 // Transpiled from NoteBooks-Framework's monolithic-notes/parser.ts.
+//
+// This package is the single owner of the monolithic-notes parsing logic
+// (FLAG_DIRECTIVES, V2_DEFAULT_FLAGS, LEGACY_FLAGS, forbiddenFenceOpening and
+// parseMonolithicNote). It implements the note-format spec owned by
+// NoteBooks-Developers (spec/note-format.md) and must not duplicate that spec.
+// Consumers: NoteBooks-Local and NoteBooks-Client; NoteBooks-Electron receives
+// the parser through the Client build.
 const HEADER_START = "<H! -- FLAGS";
 const HEADER_END = "--H>";
 const SUMMARY_START = "<S! -- SUMMARY";

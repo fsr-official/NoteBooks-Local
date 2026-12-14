@@ -1,0 +1,26 @@
+{
+  "name": "@notebooks/monolithic-notes-parser",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Shared monolithic-notes parser owned by NoteBooks-Local, consumed by NoteBooks-Client (and NoteBooks-Electron via the Client build).",
+  "license": "GPL-3.0-only",
+  "type": "module",
+  "main": "./src/parser.js",
+  "types": "./src/parser.d.ts",
+  "exports": {
+    ".": {
+      "types": "./src/parser.d.ts",
+      "default": "./src/parser.js"
+    }
+  },
+  "engines": {
+    "node": ">=20.9.0"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git@github-fsr:fsr-official/NoteBooks-Local.git"
+  },
+  "publishConfig": {
+    "access": "restricted"
+  }
+}

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { parseMonolithicNote } from "../src/lib/monolithic-notes/parser.js";
+import { parseMonolithicNote } from "@notebooks/monolithic-notes-parser";
 import { renderMonolithicNote } from "../src/lib/monolithic-notes/render.js";
 
 const v2Note = [

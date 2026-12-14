@@ -1,4 +1,4 @@
-import { headingPresentation, parseMonolithicNote } from "./parser.js";
+import { headingPresentation, parseMonolithicNote } from "@notebooks/monolithic-notes-parser";
 import { overlayMonolithicNoteGlossary } from "./overlay.js";
 import { renderMarkdown } from "../markdown/renderer.js";
 
